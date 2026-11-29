@@ -367,7 +367,7 @@ export class Board extends Emitter {
     if (cardEl) {
       const id = cardEl.dataset.id;
       const interactive = t.closest("button, input, select, textarea, a, label, [contenteditable='true']");
-      if (e.shiftKey || e.ctrlKey) this.select(id, true);
+      if (e.shiftKey || e.ctrlKey || e.metaKey) this.select(id, true);
       else if (!this.selection.has(id)) this.select(id, false);
       // the whole card is a drag handle — header, image, empty space — except its
       // controls; tools that paint or pick on the image stop the event before here
@@ -377,7 +377,7 @@ export class Board extends Emitter {
 
     // empty board: marquee select
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
-    const additive = e.shiftKey || e.ctrlKey;
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
     if (!additive) this.clearSelection();
     this.drag = { type: "marquee", sx: e.clientX, sy: e.clientY, base: new Set(this.selection), moved: false };
   }

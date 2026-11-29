@@ -8,7 +8,7 @@
 // last one opened and app settings, so nothing important lives only in the browser.
 // Assets are named by the hash of their bytes: re-uploading an identical frame costs
 // nothing, and a document never points at a file that changed under it.
-import { mkdir, readFile, writeFile, rename, readdir, copyFile, access, stat, cp, rm } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, readdir, copyFile, access, stat, realpath, cp, rm } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 
@@ -195,7 +195,10 @@ export function createWorkspace(appRoot) {
     // a copied project folder carries its original's id; give it its own so the two
     // don't overwrite each other through the registry
     const clash = reg.projects[doc.id];
-    if (!doc.id || !ID_RE.test(doc.id) || (clash && path.resolve(clash.path) !== dir && await exists(fileOf(clash.path)))) {
+    // Finder may return a normalized path or resolve a symlink to the same folder.
+    const copied = clash && path.resolve(clash.path) !== dir && await exists(fileOf(clash.path))
+      && await realpath(clash.path).catch(() => null) !== await realpath(dir);
+    if (!doc.id || !ID_RE.test(doc.id) || copied) {
       doc.id = newId();
       await writeAtomic(fileOf(dir), JSON.stringify(doc));
     }
