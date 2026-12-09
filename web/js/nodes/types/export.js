@@ -2,6 +2,7 @@ import { defineNode } from "../registry.js";
 import { makeStage } from "../view.js";
 import { el, downloadBlob, fmtBytes } from "../../core/util.js";
 import { describeOutput } from "../../imaging/output.js";
+import { makeZip } from "../../imaging/zip.js";
 import { asFrames } from "../data.js";
 import { outputSize, renderSheet, sheetGrid, SHEET_LAYOUTS, exportPng, exportGif, exportWebp, exportSheet, exportPngZip, softAlphaShare } from "../exporters.js";
 import { openModal } from "../../ui/modal.js";
@@ -36,12 +37,20 @@ const actions = {
     const q = p.webpQuality ?? 1;
     ctx.toast("已生成 " + v.frames.length + " 帧的" + (q >= 1 ? "无损" : "有损（质量 " + Math.round(q * 100) + "）") + " WebP 动画（" + fmtBytes(blob.size) + "）。", "ok");
   }),
-  sheet: (ctx) => run(ctx, "序列帧图", async (v, p) => {
-    const r = await exportSheet(v, p);
-    const name = p.name || "animation";
-    downloadBlob(r.png, name + ".png");
-    downloadBlob(new Blob([JSON.stringify(r.json, null, 2)], { type: "application/json" }), name + ".json");
-    ctx.toast("已导出序列帧图：" + r.info.perRow + " × " + r.info.rows + " 帧，单帧 " + r.info.w + "×" + r.info.h + "，附带 JSON 描述。", "ok");
+  sheet: (ctx, includeJson) => run(ctx, "序列帧图", async (v, p) => {
+    const name = String(p.name || "").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim() || "animation";
+    const { png, json } = await exportSheet(v, { ...p, name });
+    if (includeJson) {
+      const zip = makeZip([
+        { name: json.image, data: new Uint8Array(await png.arrayBuffer()) },
+        { name: name + ".json", data: new TextEncoder().encode(JSON.stringify(json, null, 2)) },
+      ]);
+      downloadBlob(zip, name + "_sheet.zip");
+      ctx.toast("已打包序列图 PNG 和 JSON（" + fmtBytes(zip.size) + "）。", "ok");
+    } else {
+      downloadBlob(png, json.image);
+      ctx.toast("已导出 " + v.frames.length + " 帧的序列图 PNG（" + fmtBytes(png.size) + "）。", "ok");
+    }
   }),
   zip: (ctx) => run(ctx, "PNG 序列", async (v, p) => {
     const blob = await exportPngZip(v, p);
@@ -98,16 +107,22 @@ function sheetDialog(ctx) {
   };
   sel.onchange = () => { layout = sel.value; if (layout === "cols") cols = Math.max(1, +num.value || 1); else cols = sheetGrid(n, { layout }).cols; update(); };
   num.oninput = () => { const c = Math.round(+num.value); if (c >= 1) { layout = "cols"; sel.value = "cols"; cols = Math.min(c, n); update(); } };
+  const download = (includeJson) => {
+    ctx.set({ layout, perRow: cols });
+    actions.sheet(ctx, includeJson);
+  };
   const m = openModal("导出序列帧图", {
     buttons: [
       { label: "取消", action: () => {} },
-      { label: "导出 PNG + JSON", primary: true, action: () => { ctx.set({ layout, perRow: cols }); actions.sheet(ctx); } },
+      { label: "PNG + JSON（ZIP）", action: () => download(true) },
+      { label: "导出整图 PNG", primary: true, action: () => download(false) },
     ],
   });
   m.body.append(
     el("div", { class: "f-row", style: { display: "flex", gap: "10px", alignItems: "center" } },
       el("label", null, "排列 "), sel, el("label", null, "列数 "), num),
-    info, pv);
+    info, pv,
+    el("p", { class: "f-hint" }, "需要重新导入或读取逐帧位置、尺寸和时长时，可以将 PNG 和 JSON 一起打包。"));
   update();
 }
 
@@ -116,7 +131,7 @@ defineNode({
   title: "导出",
   category: "输出",
   icon: "⇩",
-  help: "图片可直接导出为 PNG，保留透明背景；序列帧也可选一帧导出单图，或导出 GIF、动画 WebP、序列帧整图（附 JSON）和逐帧 PNG 压缩包。支持自定义输出尺寸。",
+  help: "可导出单帧 PNG、GIF、动画 WebP、整张序列图或逐帧 PNG 压缩包。序列图可选附带 JSON，支持自定义输出尺寸。",
   inputs: [{ name: "src", label: "图片 / 序列帧", accepts: ["image", "frames"] }],
   size: { w: 300, h: 280 },
   defaults: () => ({ name: "animation", frame: 1, custom: false, w: 0, h: 0, mode: "contain", anchor: "1,1", layout: "row", perRow: 0, fps: 12, webpQuality: 1 }),
@@ -208,7 +223,7 @@ defineNode({
     f.buttons(
       ["生成 GIF", () => gifDialog(ctx), { primary: true }],
       ["生成 WebP", () => actions.webp(ctx), { primary: true }],
-      ["序列帧图 + JSON", () => sheetDialog(ctx)],
+      ["导出序列图…", () => sheetDialog(ctx)],
       ["PNG 序列（zip）", () => actions.zip(ctx)],
     );
   },
