@@ -1,0 +1,2507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jelly Resin Island — Interactive 3D Diorama</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #c9eef2;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #canvas-container.grabbing {
+      cursor: grabbing;
+    }
+
+    #canvas-container.hover-jelly {
+      cursor: pointer;
+    }
+
+    /* Title Badge */
+    .title-badge {
+      position: fixed;
+      top: 22px;
+      left: 24px;
+      z-index: 10;
+      pointer-events: none;
+      padding: 12px 18px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.52);
+      box-shadow: 0 10px 32px rgba(28, 72, 84, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+      color: #163d47;
+      transition: background 0.6s ease, color 0.6s ease, border-color 0.6s ease;
+    }
+
+    body.sunset .title-badge {
+      background: rgba(34, 22, 48, 0.36);
+      border-color: rgba(255, 210, 185, 0.28);
+      color: #fff3e6;
+      box-shadow: 0 10px 32px rgba(15, 8, 28, 0.28), inset 0 1px 0 rgba(255, 226, 200, 0.22);
+    }
+
+    .title-badge h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title-badge .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #32e5d2, #00a8a8);
+      box-shadow: 0 0 10px rgba(40, 225, 208, 0.75);
+      display: inline-block;
+    }
+
+    body.sunset .title-badge .dot {
+      background: linear-gradient(135deg, #ffbe76, #ff6b6b);
+      box-shadow: 0 0 10px rgba(255, 145, 95, 0.85);
+    }
+
+    .title-badge p {
+      font-size: 11.5px;
+      opacity: 0.72;
+      margin-top: 3px;
+      font-weight: 500;
+    }
+
+    /* Glassmorphism Control Panel */
+    .control-panel {
+      position: fixed;
+      top: 22px;
+      right: 24px;
+      z-index: 10;
+      width: 248px;
+      padding: 16px 18px 18px;
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.30);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      border: 1px solid rgba(255, 255, 255, 0.56);
+      box-shadow:
+        0 14px 38px rgba(22, 68, 82, 0.14),
+        inset 0 1px 0 rgba(255, 255, 255, 0.65);
+      color: #143c46;
+      transition: background 0.6s ease, color 0.6s ease, border-color 0.6s ease, box-shadow 0.6s ease;
+    }
+
+    body.sunset .control-panel {
+      background: rgba(34, 21, 52, 0.42);
+      border-color: rgba(255, 206, 178, 0.26);
+      color: #fff2e4;
+      box-shadow:
+        0 16px 42px rgba(14, 7, 26, 0.35),
+        inset 0 1px 0 rgba(255, 220, 195, 0.22);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      opacity: 0.68;
+    }
+
+    .poke-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      background: rgba(255, 255, 255, 0.38);
+      color: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .poke-btn:hover {
+      background: rgba(255, 255, 255, 0.62);
+      box-shadow: 0 3px 10px rgba(0, 175, 165, 0.18);
+    }
+
+    .poke-btn:active {
+      transform: scale(0.93);
+    }
+
+    body.sunset .poke-btn {
+      background: rgba(255, 190, 150, 0.18);
+      border-color: rgba(255, 210, 180, 0.32);
+    }
+
+    body.sunset .poke-btn:hover {
+      background: rgba(255, 190, 150, 0.32);
+    }
+
+    .control-group {
+      margin-bottom: 14px;
+    }
+
+    .control-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .control-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 7px;
+    }
+
+    .control-value {
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.72;
+      font-weight: 600;
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(20, 68, 78, 0.16);
+      outline: none;
+      cursor: pointer;
+      transition: background 0.3s ease;
+    }
+
+    body.sunset input[type="range"] {
+      background: rgba(255, 228, 210, 0.2);
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #ffffff, #d7fbf7);
+      border: 2px solid #1bc5b8;
+      box-shadow: 0 2px 8px rgba(0, 130, 128, 0.32);
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.4s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      box-shadow: 0 3px 12px rgba(0, 175, 165, 0.42);
+    }
+
+    body.sunset input[type="range"]::-webkit-slider-thumb {
+      background: linear-gradient(135deg, #fff5eb, #ffd4b8);
+      border-color: #ff8c5a;
+      box-shadow: 0 2px 10px rgba(255, 125, 80, 0.45);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #ffffff, #d7fbf7);
+      border: 2px solid #1bc5b8;
+      box-shadow: 0 2px 8px rgba(0, 130, 128, 0.32);
+      cursor: pointer;
+    }
+
+    /* Segmented Day / Sunset Switch */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 14px;
+      background: rgba(18, 62, 72, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      position: relative;
+    }
+
+    body.sunset .mode-switch {
+      background: rgba(14, 8, 28, 0.32);
+      border-color: rgba(255, 210, 185, 0.18);
+    }
+
+    .mode-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      opacity: 0.72;
+      transition: background 0.3s ease, opacity 0.3s ease, box-shadow 0.3s ease, color 0.3s ease;
+    }
+
+    .mode-btn:hover {
+      opacity: 0.95;
+    }
+
+    .mode-btn.active {
+      opacity: 1;
+      background: rgba(255, 255, 255, 0.72);
+      color: #0f3f4a;
+      box-shadow: 0 3px 10px rgba(15, 65, 78, 0.14);
+    }
+
+    body.sunset .mode-btn.active {
+      background: linear-gradient(135deg, rgba(255, 162, 108, 0.88), rgba(235, 102, 118, 0.88));
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(255, 118, 96, 0.35);
+    }
+
+    /* Subtle bottom hint */
+    .hint-pill {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      pointer-events: none;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.26);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.46);
+      color: #16404a;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      box-shadow: 0 8px 24px rgba(20, 62, 74, 0.10);
+      transition: opacity 0.6s ease, background 0.6s ease, color 0.6s ease;
+      white-space: nowrap;
+    }
+
+    body.sunset .hint-pill {
+      background: rgba(34, 21, 52, 0.38);
+      border-color: rgba(255, 206, 178, 0.24);
+      color: #ffeede;
+    }
+
+    /* Error fallback */
+    #error-banner {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(20, 35, 45, 0.9);
+      color: #fff;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    @media (max-width: 600px) {
+      .title-badge {
+        top: 14px;
+        left: 14px;
+        padding: 9px 14px;
+      }
+      .title-badge h1 { font-size: 14px; }
+      .control-panel {
+        top: auto;
+        bottom: 58px;
+        right: 14px;
+        left: 14px;
+        width: auto;
+        padding: 13px 15px;
+      }
+      .hint-pill {
+        bottom: 14px;
+        font-size: 11px;
+      }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="title-badge">
+    <h1><span class="dot"></span>Jelly Resin Island</h1>
+    <p>Interactive Soft-Body Miniature Diorama</p>
+  </div>
+
+  <aside class="control-panel" aria-label="Diorama Controls">
+    <div class="panel-header">
+      <span class="panel-title">Resin Controls</span>
+      <button id="pokeBtn" class="poke-btn" type="button">Poke Jelly</button>
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <label for="bouncinessSlider">Bounciness</label>
+        <span id="bouncinessVal" class="control-value">1.00×</span>
+      </div>
+      <input id="bouncinessSlider" type="range" min="0.25" max="2.0" step="0.05" value="1.0" />
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <label for="transparencySlider">Transparency</label>
+        <span id="transparencyVal" class="control-value">92%</span>
+      </div>
+      <input id="transparencySlider" type="range" min="0.35" max="0.98" step="0.01" value="0.92" />
+    </div>
+
+    <div class="control-group">
+      <div class="control-label">
+        <span>Lighting</span>
+      </div>
+      <div class="mode-switch" role="group" aria-label="Lighting preset">
+        <button id="dayBtn" class="mode-btn active" type="button">☀️ Day</button>
+        <button id="sunsetBtn" class="mode-btn" type="button">🌅 Sunset</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="hint-pill" id="hintPill">Click the jelly water to poke it · Drag to rotate · Scroll to zoom</div>
+
+  <div id="error-banner"></div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+    // Show graceful error message if WebGL fails
+    function showError(msg) {
+      const el = document.getElementById('error-banner');
+      el.style.display = 'flex';
+      el.innerHTML = `<div><strong>Unable to initialize 3D scene</strong><br/>${msg}</div>`;
+    }
+
+    // =========================================================================
+    // 1. RENDERER, SCENE, CAMERA & CONTROLS
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+        alpha: false
+      });
+    } catch (e) {
+      showError('WebGL is not supported or enabled in this browser.');
+      throw e;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 140);
+    camera.position.set(8.8, 6.2, 9.4);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.65, 0);
+    controls.minDistance = 5.5;
+    controls.maxDistance = 22;
+    controls.maxPolarAngle = Math.PI * 0.62;
+    controls.minPolarAngle = 0.22;
+    controls.enablePan = false;
+    controls.update();
+
+    // =========================================================================
+    // 2. PROCEDURAL ENVIRONMENT MAPS (Studio + Pastel Sky for Glossy Resin)
+    // =========================================================================
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+
+    function createStudioEnvMap(isSunset) {
+      const envScene = new THREE.Scene();
+      const skyGeo = new THREE.SphereGeometry(25, 32, 16);
+      const skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        uniforms: {
+          uTop: { value: new THREE.Color(isSunset ? '#3a2c6b' : '#7ecbf0') },
+          uMid: { value: new THREE.Color(isSunset ? '#ff8b7b' : '#d8f4f7') },
+          uBot: { value: new THREE.Color(isSunset ? '#ffd09c' : '#ffe8cf') }
+        },
+        vertexShader: `
+          varying vec3 vPos;
+          void main() {
+            vPos = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uTop;
+          uniform vec3 uMid;
+          uniform vec3 uBot;
+          varying vec3 vPos;
+          void main() {
+            float y = vPos.y;
+            vec3 col = mix(uMid, uTop, smoothstep(0.0, 0.85, y));
+            col = mix(col, uBot, smoothstep(0.0, -0.55, y));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      envScene.add(new THREE.Mesh(skyGeo, skyMat));
+
+      // Soft studio softbox panels for crisp specular edges on the jelly cube
+      const panelGeo = new THREE.PlaneGeometry(12, 8);
+      const panels = isSunset
+        ? [
+            { pos: [12, 7, 10], color: '#ffbe82', intensity: 3.4 },
+            { pos: [-14, 10, -6], color: '#c49bff', intensity: 1.7 },
+            { pos: [0, 16, 0], color: '#ffd9c2', intensity: 1.4 },
+            { pos: [2, -12, 6], color: '#42e0d4', intensity: 1.2 }
+          ]
+        : [
+            { pos: [12, 11, 10], color: '#fff8e8', intensity: 3.2 },
+            { pos: [-14, 9, -8], color: '#c2f7ff', intensity: 2.0 },
+            { pos: [0, 16, 0], color: '#ffffff', intensity: 1.8 },
+            { pos: [-4, -12, 6], color: '#58f0e0', intensity: 1.3 }
+          ];
+
+      for (const p of panels) {
+        const m = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(p.color).multiplyScalar(p.intensity),
+          side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(panelGeo, m);
+        mesh.position.set(...p.pos);
+        mesh.lookAt(0, 0, 0);
+        envScene.add(mesh);
+      }
+
+      const rt = pmremGenerator.fromScene(envScene, 0.04);
+      skyGeo.dispose();
+      skyMat.dispose();
+      panelGeo.dispose();
+      return rt.texture;
+    }
+
+    const dayEnvMap = createStudioEnvMap(false);
+    const sunsetEnvMap = createStudioEnvMap(true);
+    scene.environment = dayEnvMap;
+
+    // =========================================================================
+    // 3. PASTEL SKY DOME & LIGHTING SYSTEM (Day <-> Sunset Interpolation)
+    // =========================================================================
+    const LIGHTING_PRESETS = {
+      day: {
+        skyTop: new THREE.Color('#7bc9ee'),
+        skyMid: new THREE.Color('#c8eff4'),
+        skyHorizon: new THREE.Color('#ffeed8'),
+        skyBottom: new THREE.Color('#d2f0ed'),
+        sunColor: new THREE.Color('#fff1d4'),
+        sunIntensity: 2.65,
+        sunPos: new THREE.Vector3(9.5, 12.5, 7.5),
+        hemiSky: new THREE.Color('#d4f5ff'),
+        hemiGround: new THREE.Color('#6fd8cb'),
+        hemiIntensity: 1.25,
+        rimColor: new THREE.Color('#8ff7ee'),
+        rimIntensity: 0.9,
+        underGlowColor: new THREE.Color('#30e8d8'),
+        underGlowIntensity: 1.3,
+        causticColor: new THREE.Color('#c4fff7'),
+        causticIntensity: 0.62,
+        beamOpacity: 0.14,
+        lighthouseLightIntensity: 0.8,
+        fireflyOpacity: 0.42,
+        exposure: 1.06,
+        sunDiscColor: new THREE.Color('#fff9e6'),
+        sunDiscIntensity: 0.75
+      },
+      sunset: {
+        skyTop: new THREE.Color('#2d2559'),
+        skyMid: new THREE.Color('#b05c8a'),
+        skyHorizon: new THREE.Color('#ff9d68'),
+        skyBottom: new THREE.Color('#4d355e'),
+        sunColor: new THREE.Color('#ff9852'),
+        sunIntensity: 3.1,
+        sunPos: new THREE.Vector3(-11.5, 5.2, -7.0),
+        hemiSky: new THREE.Color('#ffa891'),
+        hemiGround: new THREE.Color('#2c5268'),
+        hemiIntensity: 0.85,
+        rimColor: new THREE.Color('#ff7b9c'),
+        rimIntensity: 1.2,
+        underGlowColor: new THREE.Color('#1ad6c6'),
+        underGlowIntensity: 1.75,
+        causticColor: new THREE.Color('#ffd39e'),
+        causticIntensity: 0.48,
+        beamOpacity: 0.46,
+        lighthouseLightIntensity: 4.5,
+        fireflyOpacity: 0.98,
+        exposure: 1.02,
+        sunDiscColor: new THREE.Color('#ffcf86'),
+        sunDiscIntensity: 1.15
+      }
+    };
+
+    const skyUniforms = {
+      uTop: { value: LIGHTING_PRESETS.day.skyTop.clone() },
+      uMid: { value: LIGHTING_PRESETS.day.skyMid.clone() },
+      uHorizon: { value: LIGHTING_PRESETS.day.skyHorizon.clone() },
+      uBottom: { value: LIGHTING_PRESETS.day.skyBottom.clone() },
+      uSunDir: { value: LIGHTING_PRESETS.day.sunPos.clone().normalize() },
+      uSunColor: { value: LIGHTING_PRESETS.day.sunDiscColor.clone() },
+      uSunIntensity: { value: LIGHTING_PRESETS.day.sunDiscIntensity }
+    };
+
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(65, 40, 24),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: skyUniforms,
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uTop;
+          uniform vec3 uMid;
+          uniform vec3 uHorizon;
+          uniform vec3 uBottom;
+          uniform vec3 uSunDir;
+          uniform vec3 uSunColor;
+          uniform float uSunIntensity;
+          varying vec3 vDir;
+
+          void main() {
+            float y = vDir.y;
+            vec3 col = mix(uHorizon, uMid, smoothstep(-0.04, 0.34, y));
+            col = mix(col, uTop, smoothstep(0.28, 0.88, y));
+            col = mix(col, uBottom, smoothstep(-0.02, -0.58, y));
+
+            // Soft glowing sun halo
+            float sunDot = max(dot(vDir, normalize(uSunDir)), 0.0);
+            float halo = pow(sunDot, 10.0) * 0.28 + pow(sunDot, 96.0) * 0.65;
+            col += uSunColor * halo * uSunIntensity;
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      })
+    );
+    scene.add(skyDome);
+
+    // Directional Golden Sunlight with soft shadows
+    const sunLight = new THREE.DirectionalLight(LIGHTING_PRESETS.day.sunColor, LIGHTING_PRESETS.day.sunIntensity);
+    sunLight.position.copy(LIGHTING_PRESETS.day.sunPos);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 32;
+    sunLight.shadow.camera.left = -5.5;
+    sunLight.shadow.camera.right = 5.5;
+    sunLight.shadow.camera.top = 6.0;
+    sunLight.shadow.camera.bottom = -4.5;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.025;
+    sunLight.shadow.radius = 3.5;
+    scene.add(sunLight);
+
+    // Ambient Hemisphere Light
+    const hemiLight = new THREE.HemisphereLight(
+      LIGHTING_PRESETS.day.hemiSky,
+      LIGHTING_PRESETS.day.hemiGround,
+      LIGHTING_PRESETS.day.hemiIntensity
+    );
+    scene.add(hemiLight);
+
+    // Subtle Rim / Fill Light
+    const rimLight = new THREE.DirectionalLight(LIGHTING_PRESETS.day.rimColor, LIGHTING_PRESETS.day.rimIntensity);
+    rimLight.position.set(-7.5, 4.5, -8.0);
+    scene.add(rimLight);
+
+    // Subsurface turquoise glow light inside the resin base
+    const underGlowLight = new THREE.PointLight(
+      LIGHTING_PRESETS.day.underGlowColor,
+      LIGHTING_PRESETS.day.underGlowIntensity,
+      11,
+      1.6
+    );
+    underGlowLight.position.set(0.3, -0.45, 0.3);
+
+    // =========================================================================
+    // 4. DIORAMA ROOT & SOFT-BODY JELLY BLOCK GEOMETRY
+    // =========================================================================
+    const dioramaRoot = new THREE.Group();
+    scene.add(dioramaRoot);
+
+    const JELLY_W = 6.2;
+    const JELLY_H = 3.0;
+    const JELLY_D = 6.2;
+    const WATER_TOP_Y = JELLY_H * 0.5; // +1.5
+    const WATER_BOT_Y = -JELLY_H * 0.5; // -1.5
+
+    function createRoundedResinBox(width, height, depth, segX, segY, segZ, rXZ, rY) {
+      const rawGeo = new THREE.BoxGeometry(width, height, depth, segX, segY, segZ);
+      const pos = rawGeo.attributes.position;
+      const hx = width * 0.5;
+      const hy = height * 0.5;
+      const hz = depth * 0.5;
+
+      const innerX = hx - rXZ;
+      const innerZ = hz - rXZ;
+      const innerY = hy - rY;
+
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        let y = pos.getY(i);
+        let z = pos.getZ(i);
+
+        // First round the vertical XZ corners smoothly
+        const cx = THREE.MathUtils.clamp(x, -innerX, innerX);
+        const cz = THREE.MathUtils.clamp(z, -innerZ, innerZ);
+        let dx = x - cx;
+        let dz = z - cz;
+        const lenXZ = Math.hypot(dx, dz);
+        if (lenXZ > 1e-6) {
+          const factor = rXZ / lenXZ;
+          // Project outer corner smoothly
+          const maxDist = Math.max(Math.abs(dx), Math.abs(dz));
+          const blend = maxDist / rXZ;
+          dx = dx * (1 - blend + blend * factor);
+          dz = dz * (1 - blend + blend * factor);
+        }
+        x = cx + dx;
+        z = cz + dz;
+
+        // Now gently bevel top and bottom edges using ellipsoidal rounding
+        const cy = THREE.MathUtils.clamp(y, -innerY, innerY);
+        const dy = y - cy;
+        if (Math.abs(dy) > 1e-6) {
+          // Compute radial distance from inner XZ pill shape
+          const rx = x - THREE.MathUtils.clamp(x, -innerX, innerX);
+          const rz = z - THREE.MathUtils.clamp(z, -innerZ, innerZ);
+          const dOuterXZ = Math.max(
+            Math.hypot(rx, rz) - (rXZ - rY),
+            Math.max(Math.abs(x) - (hx - rY), Math.abs(z) - (hz - rY))
+          );
+
+          // Smooth pillowing near top/bottom perimeter
+          const edgeX = Math.max(0, Math.abs(x) - (hx - rY));
+          const edgeZ = Math.max(0, Math.abs(z) - (hz - rY));
+          const cornerDist = Math.hypot(
+            Math.max(0, Math.hypot(rx, rz) - (rXZ - rY)),
+            0
+          );
+          const horizEdge = Math.max(cornerDist, Math.hypot(edgeX, edgeZ));
+
+          if (horizEdge > 1e-6) {
+            const nx = Math.min(horizEdge / rY, 1.0);
+            const ny = Math.min(Math.abs(dy) / rY, 1.0);
+            const ellLen = Math.hypot(nx, ny);
+            if (ellLen > 1.0) {
+              const shrink = 1.0 / ellLen;
+              // Pull top/bottom y inward slightly and pull perimeter slightly inward
+              const pullY = (ny * shrink) * rY * Math.sign(dy);
+              const pullXZ = (1.0 - shrink) * horizEdge * 0.82;
+              const dirLen = Math.hypot(x, z) || 1;
+              // Pull inward along local boundary normal
+              let bx = 0, bz = 0;
+              if (Math.hypot(rx, rz) > 1e-5) {
+                const rl = Math.hypot(rx, rz);
+                bx = rx / rl;
+                bz = rz / rl;
+              } else {
+                bx = Math.abs(x) > Math.abs(z) ? Math.sign(x) : 0;
+                bz = Math.abs(z) >= Math.abs(x) ? Math.sign(z) : 0;
+              }
+              x -= bx * pullXZ;
+              z -= bz * pullXZ;
+              y = cy + pullY;
+            }
+          }
+        }
+
+        // Very subtle convex resin meniscus on top surface
+        if (y > hy - rY * 0.8) {
+          const distNorm = Math.hypot(x / hx, z / hz);
+          y += Math.max(0, 1.0 - distNorm * distNorm) * 0.045;
+        }
+
+        pos.setXYZ(i, x, y, z);
+      }
+
+      // Remove UV before welding so seams merge cleanly into continuous smooth surface
+      rawGeo.deleteAttribute('uv');
+      rawGeo.deleteAttribute('normal');
+      const welded = mergeVertices(rawGeo, 1e-3);
+      rawGeo.dispose();
+      welded.computeVertexNormals();
+      return welded;
+    }
+
+    const jellyGeo = createRoundedResinBox(JELLY_W, JELLY_H, JELLY_D, 36, 18, 36, 0.72, 0.28);
+
+    // Store rest positions and rest normals for real-time jelly physics
+    const jellyBasePos = new Float32Array(jellyGeo.attributes.position.array);
+    const jellyBaseNorm = new Float32Array(jellyGeo.attributes.normal.array);
+
+    const jellyMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color('#9af8f0'),
+      transmission: 0.92,
+      ior: 1.38,
+      thickness: 2.9,
+      attenuationColor: new THREE.Color('#00c9ba'),
+      attenuationDistance: 3.4,
+      roughness: 0.065,
+      metalness: 0.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.4,
+      sheen: 0.45,
+      sheenRoughness: 0.32,
+      sheenColor: new THREE.Color('#c8fffb'),
+      specularIntensity: 1.0,
+      specularColor: new THREE.Color('#ffffff')
+    });
+
+    const jellyMesh = new THREE.Mesh(jellyGeo, jellyMat);
+    jellyMesh.receiveShadow = true;
+    jellyMesh.castShadow = false;
+    jellyMesh.renderOrder = 10;
+    dioramaRoot.add(jellyMesh);
+
+    // Soft floating caustic glow disc hovering gently below the floating resin cube
+    const shadowDiscGeo = new THREE.PlaneGeometry(9.6, 9.6);
+    shadowDiscGeo.rotateX(-Math.PI / 2);
+    const shadowDiscUniforms = {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color('#1dd8cc') },
+      uOpacity: { value: 0.24 }
+    };
+    const shadowDiscMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: shadowDiscUniforms,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uTime;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          // Rounded square falloff
+          vec2 q = abs(p) - vec2(0.36);
+          float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+          float mask = smoothstep(0.56, -0.08, sd);
+          float shimmer = 0.82 + 0.18 * sin(p.x * 7.0 + uTime * 1.4) * cos(p.y * 7.0 - uTime * 1.2);
+          float alpha = mask * mask * uOpacity * shimmer;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `
+    });
+    const floatingGlowDisc = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
+    floatingGlowDisc.position.y = -2.65;
+    scene.add(floatingGlowDisc);
+
+    // =========================================================================
+    // 5. ISLAND TERRAIN, SEABED & ANIMATED UNDERWATER CAUSTICS
+    // =========================================================================
+    const islandGroup = new THREE.Group();
+    dioramaRoot.add(islandGroup);
+    islandGroup.add(underGlowLight);
+
+    // Shared caustic uniforms for underwater surfaces
+    const causticUniforms = {
+      uTime: { value: 0 },
+      uCausticColor: { value: LIGHTING_PRESETS.day.causticColor.clone() },
+      uCausticIntensity: { value: LIGHTING_PRESETS.day.causticIntensity },
+      uWaterLevel: { value: WATER_TOP_Y - 0.04 }
+    };
+
+    function enhanceWithCaustics(material) {
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = causticUniforms.uTime;
+        shader.uniforms.uCausticColor = causticUniforms.uCausticColor;
+        shader.uniforms.uCausticIntensity = causticUniforms.uCausticIntensity;
+        shader.uniforms.uWaterLevel = causticUniforms.uWaterLevel;
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            varying vec3 vIslandLocalPos;
+            varying vec3 vIslandLocalNormal;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            vIslandLocalPos = position;
+            vIslandLocalNormal = normal;`
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            uniform float uTime;
+            uniform vec3 uCausticColor;
+            uniform float uCausticIntensity;
+            uniform float uWaterLevel;
+            varying vec3 vIslandLocalPos;
+            varying vec3 vIslandLocalNormal;
+
+            float jellyCaustics(vec2 p, float t) {
+              vec2 uv = p * 1.55;
+              float acc = 0.0;
+              mat2 rot = mat2(0.8, -0.6, 0.6, 0.8);
+              for (int i = 0; i < 3; i++) {
+                float fi = float(i);
+                vec2 q = uv + vec2(
+                  sin(t * 0.9 + uv.y * 1.35 + fi * 2.1),
+                  cos(t * 0.8 + uv.x * 1.25 - fi * 1.6)
+                ) * 0.42;
+                float wave = abs(sin(q.x * 1.7 + t * 0.65) + cos(q.y * 1.7 - t * 0.55));
+                acc += pow(1.0 - clamp(wave * 0.5, 0.0, 1.0), 3.6);
+                uv = rot * uv * 1.28;
+              }
+              return clamp(acc * 0.52, 0.0, 1.0);
+            }`
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+            float submergeMask = smoothstep(uWaterLevel + 0.06, uWaterLevel - 0.24, vIslandLocalPos.y);
+            float upMask = smoothstep(-0.1, 0.65, normalize(vIslandLocalNormal).y);
+            float depthFade = smoothstep(-1.5, -0.45, vIslandLocalPos.y) * 0.65 + 0.35;
+            if (submergeMask > 0.001) {
+              float cVal = jellyCaustics(vIslandLocalPos.xz, uTime);
+              totalEmissiveRadiance += uCausticColor * cVal * submergeMask * upMask * depthFade * uCausticIntensity;
+            }`
+          );
+      };
+      return material;
+    }
+
+    // Height function for sculpted seabed + sandy beach + mossy hill
+    function getTerrainHeight(x, z) {
+      // Base gently undulating seabed around -0.95
+      let h = -0.98 + 0.07 * Math.sin(x * 1.3 + 0.4) * Math.cos(z * 1.2 - 0.3);
+
+      // Main island sandy foundation mound
+      const dx1 = x + 0.32;
+      const dz1 = z + 0.28;
+      const r1Sq = dx1 * dx1 + dz1 * dz1;
+      h += 2.88 * Math.exp(-r1Sq / 3.45);
+
+      // Sandy beach spit extending gently toward the dock cove (+x, +z)
+      const dx2 = x - 0.55;
+      const dz2 = z - 0.45;
+      const r2Sq = dx2 * dx2 * 0.85 + dz2 * dz2 * 1.15;
+      h += 1.48 * Math.exp(-r2Sq / 1.95);
+
+      // Lush mossy hill crest (back-left) where the lighthouse sits
+      const dx3 = x + 0.72;
+      const dz3 = z + 0.62;
+      const r3Sq = dx3 * dx3 + dz3 * dz3;
+      h += 1.28 * Math.exp(-r3Sq / 1.35);
+
+      // Secondary small mossy shoulder on left-front
+      const dx4 = x + 1.15;
+      const dz4 = z - 0.58;
+      const r4Sq = dx4 * dx4 + dz4 * dz4;
+      h += 0.68 * Math.exp(-r4Sq / 0.85);
+
+      // Shallow turquoise sandbar shelf on right-back
+      const dx5 = x - 1.25;
+      const dz5 = z + 0.95;
+      const r5Sq = dx5 * dx5 + dz5 * dz5;
+      h += 0.72 * Math.exp(-r5Sq / 1.4);
+
+      // Gentle rounding downward right at the seabed outer perimeter so it stays neatly inside resin walls
+      const edgeX = Math.max(0, Math.abs(x) - 2.35);
+      const edgeZ = Math.max(0, Math.abs(z) - 2.35);
+      const edgeDist = Math.hypot(edgeX, edgeZ);
+      h -= edgeDist * edgeDist * 0.55;
+
+      return h;
+    }
+
+    function createTerrainMesh() {
+      const size = 5.45; // comfortably inside 6.2 resin block
+      const segs = 76;
+      const half = size * 0.5;
+      const cornerR = 0.58;
+      const inner = half - cornerR;
+
+      const positions = [];
+      const colors = [];
+      const indices = [];
+
+      const cDeepSand = new THREE.Color('#6dbeb8');
+      const cShallowSand = new THREE.Color('#c9d5b2');
+      const cWetSand = new THREE.Color('#d9be8b');
+      const cDrySand = new THREE.Color('#f7e3b7');
+      const cMossEdge = new THREE.Color('#78c957');
+      const cMossLush = new THREE.Color('#4ca84c');
+      const cMossTop = new THREE.Color('#6fd158');
+      const tmpColor = new THREE.Color();
+
+      // Map square grid onto rounded-square footprint
+      const gridPts = [];
+      for (let iz = 0; iz <= segs; iz++) {
+        for (let ix = 0; ix <= segs; ix++) {
+          let x = (ix / segs - 0.5) * size;
+          let z = (iz / segs - 0.5) * size;
+
+          const cx = THREE.MathUtils.clamp(x, -inner, inner);
+          const cz = THREE.MathUtils.clamp(z, -inner, inner);
+          let dx = x - cx;
+          let dz = z - cz;
+          const len = Math.hypot(dx, dz);
+          if (len > 1e-6) {
+            const maxD = Math.max(Math.abs(dx), Math.abs(dz));
+            const blend = maxD / cornerR;
+            const proj = cornerR / len;
+            dx = dx * (1 - blend + blend * proj);
+            dz = dz * (1 - blend + blend * proj);
+          }
+          x = cx + dx;
+          z = cz + dz;
+
+          const y = getTerrainHeight(x, z);
+          positions.push(x, y, z);
+          gridPts.push({ x, y, z });
+
+          // Rich stylized terrain vertex coloring
+          const noise = Math.sin(x * 3.7 + z * 2.9) * 0.04 + Math.cos(x * 5.2 - z * 4.1) * 0.03;
+          const hn = y + noise;
+
+          if (hn < 0.35) {
+            const t = THREE.MathUtils.clamp((hn + 1.1) / 1.45, 0, 1);
+            tmpColor.copy(cDeepSand).lerp(cShallowSand, t);
+          } else if (hn < 1.46) {
+            const t = THREE.MathUtils.clamp((hn - 0.35) / 1.11, 0, 1);
+            tmpColor.copy(cShallowSand).lerp(cWetSand, t);
+          } else if (hn < 1.72) {
+            const t = THREE.MathUtils.clamp((hn - 1.46) / 0.26, 0, 1);
+            tmpColor.copy(cWetSand).lerp(cDrySand, t);
+          } else if (hn < 2.02) {
+            // Only transition to moss on the hill side (keep beach spit sandy!)
+            const hillDist = Math.hypot(x + 0.65, z + 0.52);
+            const mossFactor = THREE.MathUtils.smoothstep(2.05 - hillDist, 0.0, 0.72);
+            const hFactor = THREE.MathUtils.clamp((hn - 1.72) / 0.30, 0, 1);
+            tmpColor.copy(cDrySand).lerp(cMossEdge, hFactor * mossFactor);
+          } else {
+            const t = THREE.MathUtils.clamp((hn - 2.02) / 0.85, 0, 1);
+            tmpColor.copy(cMossEdge).lerp(cMossLush, t * 0.7).lerp(cMossTop, Math.max(0, t - 0.45));
+          }
+          colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+        }
+      }
+
+      const stride = segs + 1;
+      for (let iz = 0; iz < segs; iz++) {
+        for (let ix = 0; ix < segs; ix++) {
+          const a = iz * stride + ix;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          indices.push(a, c, b);
+          indices.push(b, c, d);
+        }
+      }
+
+      // Add a neat tapered skirt & bottom cap so the seabed looks like a real sculpted slab inside the resin
+      const baseY = -1.24;
+      const borderIndices = [];
+      for (let ix = 0; ix <= segs; ix++) borderIndices.push(ix);
+      for (let iz = 1; iz <= segs; iz++) borderIndices.push(iz * stride + segs);
+      for (let ix = segs - 1; ix >= 0; ix--) borderIndices.push(segs * stride + ix);
+      for (let iz = segs - 1; iz >= 1; iz--) borderIndices.push(iz * stride);
+
+      const bottomStart = positions.length / 3;
+      for (let i = 0; i < borderIndices.length; i++) {
+        const pt = gridPts[borderIndices[i]];
+        positions.push(pt.x * 0.96, baseY, pt.z * 0.96);
+        colors.push(0.28, 0.65, 0.64);
+      }
+
+      const centerBottomIdx = positions.length / 3;
+      positions.push(0, baseY - 0.04, 0);
+      colors.push(0.24, 0.60, 0.60);
+
+      const nBorder = borderIndices.length;
+      for (let i = 0; i < nBorder; i++) {
+        const next = (i + 1) % nBorder;
+        const t0 = borderIndices[i];
+        const t1 = borderIndices[next];
+        const b0 = bottomStart + i;
+        const b1 = bottomStart + next;
+        indices.push(t0, t1, b0);
+        indices.push(t1, b1, b0);
+        // Bottom cap fan
+        indices.push(centerBottomIdx, b0, b1);
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+
+      const mat = enhanceWithCaustics(
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.88,
+          metalness: 0.02
+        })
+      );
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    const terrainMesh = createTerrainMesh();
+    islandGroup.add(terrainMesh);
+
+    // =========================================================================
+    // 6. MINIATURE COZY LIGHTHOUSE WITH ROTATING WARM LIGHT BEAM
+    // =========================================================================
+    const lighthouseGroup = new THREE.Group();
+    const lhX = -0.74;
+    const lhZ = -0.64;
+    const lhGroundY = getTerrainHeight(lhX, lhZ);
+    lighthouseGroup.position.set(lhX, lhGroundY - 0.06, lhZ);
+    islandGroup.add(lighthouseGroup);
+
+    const matStone = new THREE.MeshStandardMaterial({ color: '#d8d4cc', roughness: 0.85 });
+    const matCream = new THREE.MeshStandardMaterial({ color: '#fff5e4', roughness: 0.68 });
+    const matRed = new THREE.MeshStandardMaterial({ color: '#e6554d', roughness: 0.58 });
+    const matDarkIron = new THREE.MeshStandardMaterial({ color: '#2b3842', roughness: 0.45, metalness: 0.55 });
+    const matWood = new THREE.MeshStandardMaterial({ color: '#9c6644', roughness: 0.82 });
+    const matWarmGlow = new THREE.MeshStandardMaterial({
+      color: '#fff4c4',
+      emissive: '#ffb84d',
+      emissiveIntensity: 2.2,
+      roughness: 0.2
+    });
+
+    // Stone plinth foundation
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.48, 0.24, 16), matStone);
+    plinth.position.y = 0.12;
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    lighthouseGroup.add(plinth);
+
+    // Classic striped tapered tower (5 stacked bands)
+    const bandSpecs = [
+      { y: 0.38, h: 0.30, rTop: 0.35, rBot: 0.39, mat: matCream },
+      { y: 0.68, h: 0.30, rTop: 0.315, rBot: 0.35, mat: matRed },
+      { y: 0.98, h: 0.30, rTop: 0.285, rBot: 0.315, mat: matCream },
+      { y: 1.26, h: 0.26, rTop: 0.26, rBot: 0.285, mat: matRed },
+      { y: 1.48, h: 0.18, rTop: 0.245, rBot: 0.26, mat: matCream }
+    ];
+    for (const b of bandSpecs) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(b.rTop, b.rBot, b.h, 18), b.mat);
+      m.position.y = b.y;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      lighthouseGroup.add(m);
+    }
+
+    // Cozy arched door facing toward the beach/dock (+x, +z)
+    const doorPivot = new THREE.Group();
+    doorPivot.rotation.y = Math.PI * 0.24;
+    lighthouseGroup.add(doorPivot);
+
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.28, 0.08), matStone);
+    doorFrame.position.set(0, 0.35, 0.36);
+    doorFrame.castShadow = true;
+    doorPivot.add(doorFrame);
+
+    const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.23, 0.09), matWood);
+    doorLeaf.position.set(0, 0.34, 0.37);
+    doorPivot.add(doorLeaf);
+
+    const doorStep = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.14), matStone);
+    doorStep.position.set(0, 0.19, 0.43);
+    doorPivot.add(doorStep);
+
+    // Cute warm glowing porthole windows
+    const winAngles = [0.24 * Math.PI, 0.95 * Math.PI, -0.55 * Math.PI];
+    const winHeights = [0.96, 0.68, 1.24];
+    winAngles.forEach((ang, idx) => {
+      const wGroup = new THREE.Group();
+      wGroup.rotation.y = ang;
+      const r = 0.305 - idx * 0.012;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.015, 8, 16), matDarkIron);
+      rim.position.set(0, winHeights[idx], r);
+      const pane = new THREE.Mesh(new THREE.CircleGeometry(0.048, 14), matWarmGlow);
+      pane.position.set(0, winHeights[idx], r + 0.005);
+      wGroup.add(rim, pane);
+      lighthouseGroup.add(wGroup);
+    });
+
+    // Gallery deck & iron railing
+    const gallery = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.30, 0.07, 20), matDarkIron);
+    gallery.position.y = 1.60;
+    gallery.castShadow = true;
+    lighthouseGroup.add(gallery);
+
+    const topRail = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.012, 8, 24), matDarkIron);
+    topRail.rotation.x = Math.PI / 2;
+    topRail.position.y = 1.72;
+    lighthouseGroup.add(topRail);
+
+    const postGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.11, 6);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const post = new THREE.Mesh(postGeo, matDarkIron);
+      post.position.set(Math.cos(a) * 0.325, 1.665, Math.sin(a) * 0.325);
+      lighthouseGroup.add(post);
+    }
+
+    // Lantern room glass + glowing lamp core
+    const lanternGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.19, 0.20, 0.28, 16),
+      new THREE.MeshPhysicalMaterial({
+        color: '#fff9e6',
+        emissive: '#ffcf70',
+        emissiveIntensity: 0.75,
+        roughness: 0.12,
+        transparent: true,
+        opacity: 0.78
+      })
+    );
+    lanternGlass.position.y = 1.77;
+    lighthouseGroup.add(lanternGlass);
+
+    const lampCore = new THREE.Mesh(new THREE.SphereGeometry(0.105, 16, 12), matWarmGlow);
+    lampCore.position.y = 1.77;
+    lighthouseGroup.add(lampCore);
+
+    // Cute red dome roof & spire
+    const cupola = new THREE.Mesh(
+      new THREE.SphereGeometry(0.215, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      matRed
+    );
+    cupola.position.y = 1.89;
+    cupola.castShadow = true;
+    lighthouseGroup.add(cupola);
+
+    const finial = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.14, 10), matDarkIron);
+    finial.position.y = 2.15;
+    lighthouseGroup.add(finial);
+
+    // Rotating Warm Volumetric Light Beam (dual soft-gradient cones + real warm spotlight)
+    const beamRig = new THREE.Group();
+    beamRig.position.y = 1.78;
+    lighthouseGroup.add(beamRig);
+
+    const beamUniforms = {
+      uColor: { value: new THREE.Color('#ffd98a') },
+      uOpacity: { value: LIGHTING_PRESETS.day.beamOpacity }
+    };
+
+    function createBeamCone() {
+      const coneLen = 4.8;
+      const coneGeo = new THREE.ConeGeometry(1.15, coneLen, 28, 1, true);
+      // Orient tip at origin, opening outward along +Z
+      coneGeo.translate(0, -coneLen * 0.5, 0);
+      coneGeo.rotateX(-Math.PI / 2);
+
+      const coneMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: beamUniforms,
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            vUv = uv;
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vNormalView = normalize(normalMatrix * normal);
+            vViewDir = normalize(-mvPos.xyz);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          varying vec2 vUv;
+          varying vec3 vNormalView;
+          varying vec3 vViewDir;
+          void main() {
+            // vUv.y = 1 at tip, 0 at far open edge
+            float along = smoothstep(0.0, 0.85, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+            float edgeSoft = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.35);
+            float alpha = along * edgeSoft * uOpacity;
+            gl_FragColor = vec4(uColor, alpha);
+          }
+        `
+      });
+      return new THREE.Mesh(coneGeo, coneMat);
+    }
+
+    const beamForward = createBeamCone();
+    beamForward.position.z = 0.08;
+    beamRig.add(beamForward);
+
+    const beamBackward = createBeamCone();
+    beamBackward.rotation.y = Math.PI;
+    beamBackward.position.z = -0.08;
+    beamRig.add(beamBackward);
+
+    const lighthouseGlow = new THREE.PointLight('#ffca6b', LIGHTING_PRESETS.day.lighthouseLightIntensity, 6.5, 1.8);
+    lighthouseGlow.position.set(0, 1.82, 0);
+    lighthouseGroup.add(lighthouseGlow);
+
+    // =========================================================================
+    // 7. STYLIZED PALM TREES (With Animated Swaying Fronds)
+    // =========================================================================
+    const palmCrowns = [];
+
+    function createPalmTree(x, z, scale, leanAngle, leanAmount) {
+      const y = getTerrainHeight(x, z) - 0.05;
+      const tree = new THREE.Group();
+      tree.position.set(x, y, z);
+
+      const trunkMat = new THREE.MeshStandardMaterial({ color: '#b58458', roughness: 0.88 });
+      const trunkDarkMat = new THREE.MeshStandardMaterial({ color: '#9c6e46', roughness: 0.9 });
+      const frondMat = new THREE.MeshStandardMaterial({
+        color: '#4ec256',
+        roughness: 0.65,
+        side: THREE.DoubleSide
+      });
+      const frondTipMat = new THREE.MeshStandardMaterial({
+        color: '#73d95c',
+        roughness: 0.62,
+        side: THREE.DoubleSide
+      });
+      const coconutMat = new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.78 });
+
+      const segments = 9;
+      const totalH = 1.65 * scale;
+      let curPos = new THREE.Vector3(0, 0, 0);
+      const leanDirX = Math.cos(leanAngle);
+      const leanDirZ = Math.sin(leanAngle);
+
+      for (let i = 0; i < segments; i++) {
+        const t0 = i / segments;
+        const t1 = (i + 1) / segments;
+        const segH = totalH / segments;
+        const rBot = THREE.MathUtils.lerp(0.115, 0.052, t0) * scale;
+        const rTop = THREE.MathUtils.lerp(0.115, 0.052, t1) * scale;
+
+        const nextPos = new THREE.Vector3(
+          leanDirX * Math.pow(t1, 1.55) * leanAmount * scale,
+          t1 * totalH,
+          leanDirZ * Math.pow(t1, 1.55) * leanAmount * scale
+        );
+
+        const dir = new THREE.Vector3().subVectors(nextPos, curPos);
+        const len = dir.length();
+        const segMesh = new THREE.Mesh(
+          new THREE.CylinderGeometry(rTop, rBot, len * 1.12, 7),
+          i % 2 === 0 ? trunkMat : trunkDarkMat
+        );
+        segMesh.position.copy(curPos).addScaledVector(dir, 0.5);
+        segMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+        segMesh.castShadow = true;
+        segMesh.receiveShadow = true;
+        tree.add(segMesh);
+        curPos = nextPos;
+      }
+
+      // Crown group at trunk tip
+      const crown = new THREE.Group();
+      crown.position.copy(curPos);
+      tree.add(crown);
+
+      // Cute coconuts clustered beneath the fronds
+      for (let c = 0; c < 3; c++) {
+        const ca = (c / 3) * Math.PI * 2 + 0.5;
+        const coco = new THREE.Mesh(new THREE.SphereGeometry(0.055 * scale, 8, 8), coconutMat);
+        coco.position.set(Math.cos(ca) * 0.065 * scale, -0.04 * scale, Math.sin(ca) * 0.065 * scale);
+        coco.castShadow = true;
+        crown.add(coco);
+      }
+
+      // Sculpted drooping low-poly palm fronds
+      const numFronds = 7;
+      for (let f = 0; f < numFronds; f++) {
+        const fa = (f / numFronds) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+        const frondGroup = new THREE.Group();
+        frondGroup.rotation.y = fa;
+        frondGroup.rotation.z = -0.18 - Math.random() * 0.16;
+
+        // Build curved frond blade from 4 tapering angled leaf plates
+        const frondLen = (0.72 + Math.random() * 0.18) * scale;
+        const shape = new THREE.Shape();
+        shape.moveTo(0, 0);
+        shape.quadraticCurveTo(frondLen * 0.35, 0.15 * scale, frondLen, 0);
+        shape.quadraticCurveTo(frondLen * 0.35, -0.15 * scale, 0, 0);
+
+        const frondGeo = new THREE.ShapeGeometry(shape, 7);
+        const fPos = frondGeo.attributes.position;
+        for (let k = 0; k < fPos.count; k++) {
+          const px = fPos.getX(k);
+          const py = fPos.getY(k);
+          const normX = px / frondLen;
+          // Graceful downward arch + slight V-fold across leaf spine
+          const archZ = -Math.pow(normX, 1.85) * 0.42 * scale - Math.abs(py) * 0.28;
+          fPos.setXYZ(k, px, archZ, py);
+        }
+        frondGeo.computeVertexNormals();
+
+        const leafMesh = new THREE.Mesh(frondGeo, f % 2 === 0 ? frondMat : frondTipMat);
+        leafMesh.castShadow = true;
+        leafMesh.receiveShadow = true;
+        frondGroup.add(leafMesh);
+        crown.add(frondGroup);
+      }
+
+      palmCrowns.push({
+        crown,
+        phase: Math.random() * Math.PI * 2,
+        speed: 1.15 + Math.random() * 0.45,
+        baseRotX: 0,
+        baseRotZ: 0
+      });
+
+      islandGroup.add(tree);
+    }
+
+    createPalmTree(0.74, -0.68, 1.08, 0.45, 0.52);
+    createPalmTree(1.16, -0.22, 0.78, 0.95, 0.46);
+    createPalmTree(-1.38, 0.66, 0.94, 2.55, 0.48);
+    createPalmTree(-1.46, -1.08, 0.86, -2.25, 0.38);
+
+    // =========================================================================
+    // 8. TINY WOODEN DOCK, LANTERN POST & MOORED MINIATURE ROWBOAT
+    // =========================================================================
+    const dockGroup = new THREE.Group();
+    const dockStart = new THREE.Vector3(0.55, WATER_TOP_Y + 0.12, 0.58);
+    const dockAngle = Math.PI * 0.24; // extending out toward (+x, +z) cove
+    dockGroup.position.copy(dockStart);
+    dockGroup.rotation.y = -dockAngle;
+    islandGroup.add(dockGroup);
+
+    const dockWoodLight = enhanceWithCaustics(new THREE.MeshStandardMaterial({ color: '#c48f61', roughness: 0.86 }));
+    const dockWoodMid = enhanceWithCaustics(new THREE.MeshStandardMaterial({ color: '#ab764b', roughness: 0.88 }));
+    const dockWoodDark = enhanceWithCaustics(new THREE.MeshStandardMaterial({ color: '#7d5336', roughness: 0.92 }));
+
+    // Horizontal support stringers
+    const dockLen = 1.48;
+    const dockWidth = 0.56;
+    for (const sz of [-0.20, 0.20]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(dockLen, 0.05, 0.055), dockWoodDark);
+      beam.position.set(dockLen * 0.5, -0.025, sz);
+      beam.castShadow = true;
+      dockGroup.add(beam);
+    }
+
+    // Weathered wooden planks
+    const numPlanks = 12;
+    for (let i = 0; i < numPlanks; i++) {
+      const px = 0.07 + (i / (numPlanks - 1)) * (dockLen - 0.12);
+      const plank = new THREE.Mesh(
+        new THREE.BoxGeometry(0.105, 0.032, dockWidth + (Math.random() - 0.5) * 0.03),
+        i % 3 === 0 ? dockWoodLight : dockWoodMid
+      );
+      plank.position.set(px, 0.014 + (Math.random() - 0.5) * 0.005, (Math.random() - 0.5) * 0.015);
+      plank.rotation.y = (Math.random() - 0.5) * 0.035;
+      plank.castShadow = true;
+      plank.receiveShadow = true;
+      dockGroup.add(plank);
+    }
+
+    // Vertical pilings plunging deep into the refracted turquoise resin water!
+    const pilingXs = [0.22, 0.82, 1.38];
+    const pilingGeo = new THREE.CylinderGeometry(0.036, 0.042, 2.35, 8);
+    for (const px of pilingXs) {
+      for (const pz of [-0.24, 0.24]) {
+        const piling = new THREE.Mesh(pilingGeo, dockWoodDark);
+        piling.position.set(px, -0.95, pz);
+        piling.castShadow = true;
+        piling.receiveShadow = true;
+        dockGroup.add(piling);
+      }
+    }
+
+    // Tiny cozy dock lantern hanging at the end of the pier
+    const lampPost = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.58, 8), dockWoodDark);
+    lampPost.position.set(1.38, 0.36, -0.24);
+    lampPost.castShadow = true;
+    dockGroup.add(lampPost);
+
+    const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.022, 0.022), dockWoodDark);
+    lampArm.position.set(1.44, 0.62, -0.24);
+    dockGroup.add(lampArm);
+
+    const dockLanternBulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 10, 10),
+      new THREE.MeshStandardMaterial({
+        color: '#fff2c2',
+        emissive: '#ffaa44',
+        emissiveIntensity: 2.0,
+        roughness: 0.2
+      })
+    );
+    dockLanternBulb.position.set(1.50, 0.56, -0.24);
+    dockGroup.add(dockLanternBulb);
+
+    const dockLanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.05, 8), matDarkIron);
+    dockLanternCap.position.set(1.50, 0.61, -0.24);
+    dockGroup.add(dockLanternCap);
+
+    // Cute miniature wooden rowboat bobbing gently beside the dock
+    const boatGroup = new THREE.Group();
+    boatGroup.position.set(1.18, WATER_TOP_Y + 0.02, 1.78);
+    boatGroup.rotation.y = 0.62;
+    islandGroup.add(boatGroup);
+
+    const boatHullGeo = new THREE.SphereGeometry(0.28, 16, 12, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.52);
+    boatHullGeo.scale(1.65, 0.72, 0.86);
+    const boatHull = new THREE.Mesh(
+      boatHullGeo,
+      new THREE.MeshStandardMaterial({ color: '#e87654', roughness: 0.62, side: THREE.DoubleSide })
+    );
+    boatHull.position.y = 0.08;
+    boatHull.castShadow = true;
+    boatHull.receiveShadow = true;
+    boatGroup.add(boatHull);
+
+    const boatTrim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.27, 0.022, 8, 22),
+      new THREE.MeshStandardMaterial({ color: '#fff5e4', roughness: 0.7 })
+    );
+    boatTrim.rotation.x = Math.PI / 2;
+    boatTrim.scale.set(1.65, 0.86, 1.0);
+    boatTrim.position.y = 0.085;
+    boatGroup.add(boatTrim);
+
+    const boatSeat = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.025, 0.36), dockWoodLight);
+    boatSeat.position.set(0.02, 0.045, 0);
+    boatGroup.add(boatSeat);
+
+    // =========================================================================
+    // 9. SMOOTH PEBBLES, STEPPING STONES, MOSSY BUSHES, FLOWERS & CORAL
+    // =========================================================================
+    const pebblePalette = ['#d8d4ca', '#b7b9b6', '#c9b79c', '#98a3a6', '#e6dfd3', '#8c9699'];
+    const pebbleMats = pebblePalette.map((c) =>
+      enhanceWithCaustics(new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.05 }))
+    );
+    const pebbleGeo = new THREE.DodecahedronGeometry(1, 2);
+
+    function addPebble(x, z, sx, sy, sz, rotY, matIdx, yOffset = 0) {
+      const y = getTerrainHeight(x, z) + yOffset;
+      const m = new THREE.Mesh(pebbleGeo, pebbleMats[matIdx % pebbleMats.length]);
+      m.position.set(x, y + sy * 0.32, z);
+      m.scale.set(sx, sy, sz);
+      m.rotation.set((Math.random() - 0.5) * 0.25, rotY, (Math.random() - 0.5) * 0.25);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      islandGroup.add(m);
+    }
+
+    // Stepping stone path from dock entrance up to the lighthouse door
+    const pathCoords = [
+      [0.36, 0.42], [0.16, 0.22], [-0.05, 0.04], [-0.22, -0.14], [-0.36, -0.30]
+    ];
+    pathCoords.forEach(([px, pz], idx) => {
+      addPebble(px, pz, 0.14, 0.045, 0.11, idx * 0.7, 4, -0.01);
+    });
+
+    // Shoreline smooth pebbles & underwater river stones
+    const fixedPebbles = [
+      [0.95, 0.15, 0.18, 0.11, 0.15],
+      [1.12, 0.28, 0.12, 0.07, 0.10],
+      [-0.45, 1.15, 0.22, 0.13, 0.18],
+      [-0.68, 1.24, 0.13, 0.08, 0.12],
+      [-1.55, -0.18, 0.26, 0.17, 0.20],
+      [-1.72, -0.35, 0.16, 0.10, 0.14],
+      [0.12, -1.32, 0.24, 0.15, 0.19],
+      [0.34, -1.42, 0.14, 0.09, 0.12],
+      [-1.12, -1.48, 0.22, 0.14, 0.18],
+      [1.48, -0.82, 0.20, 0.12, 0.17],
+      // Submerged seabed stones
+      [1.92, 0.85, 0.24, 0.14, 0.20],
+      [-1.95, 1.45, 0.28, 0.16, 0.22],
+      [1.75, -1.65, 0.25, 0.15, 0.21],
+      [-0.25, 2.05, 0.22, 0.12, 0.18]
+    ];
+    fixedPebbles.forEach(([x, z, sx, sy, sz], i) => {
+      addPebble(x, z, sx, sy, sz, i * 1.13, i, -0.02);
+    });
+
+    // Scatter smaller shoreline pebbles organically
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2 + Math.random() * 0.2;
+      const rad = 1.45 + Math.random() * 0.95;
+      const px = Math.cos(ang) * rad - 0.15;
+      const pz = Math.sin(ang) * rad - 0.15;
+      if (Math.abs(px) > 2.35 || Math.abs(pz) > 2.35) continue;
+      const s = 0.055 + Math.random() * 0.075;
+      addPebble(px, pz, s * 1.2, s * 0.62, s, Math.random() * Math.PI, i, -0.01);
+    }
+
+    // Lush mossy bushes & pastel wildflowers on the hill
+    const bushMats = [
+      new THREE.MeshStandardMaterial({ color: '#4cb854', roughness: 0.84 }),
+      new THREE.MeshStandardMaterial({ color: '#69cf59', roughness: 0.82 }),
+      new THREE.MeshStandardMaterial({ color: '#3b9c4b', roughness: 0.86 })
+    ];
+    const bushSpots = [
+      [-1.22, -0.45, 0.24],
+      [-1.02, -0.95, 0.22],
+      [-0.32, -1.06, 0.25],
+      [-0.18, -0.82, 0.17],
+      [-1.18, 0.15, 0.21],
+      [-0.68, 0.25, 0.16],
+      [-1.42, -0.82, 0.19]
+    ];
+    const bushGeo = new THREE.IcosahedronGeometry(1, 1);
+    bushSpots.forEach(([bx, bz, bs], idx) => {
+      const by = getTerrainHeight(bx, bz);
+      const bGroup = new THREE.Group();
+      bGroup.position.set(bx, by + bs * 0.35, bz);
+      for (let k = 0; k < 3; k++) {
+        const puff = new THREE.Mesh(bushGeo, bushMats[(idx + k) % bushMats.length]);
+        const r = bs * (0.72 + (k === 0 ? 0.25 : 0));
+        puff.scale.set(r, r * 0.82, r);
+        puff.position.set(
+          k === 0 ? 0 : Math.cos(k * 2.4 + idx) * bs * 0.55,
+          k === 0 ? 0 : -bs * 0.15,
+          k === 0 ? 0 : Math.sin(k * 2.4 + idx) * bs * 0.55
+        );
+        puff.castShadow = true;
+        puff.receiveShadow = true;
+        bGroup.add(puff);
+      }
+      islandGroup.add(bGroup);
+    });
+
+    // Tiny glowing pastel wildflowers scattered across the mossy hill
+    const flowerColors = ['#fff59d', '#ff9ebb', '#ffffff', '#ffd07b'];
+    const flowerGeo = new THREE.SphereGeometry(0.032, 6, 6);
+    for (let i = 0; i < 18; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 0.52 + Math.random() * 0.78;
+      const fx = lhX + Math.cos(ang) * rad;
+      const fz = lhZ + Math.sin(ang) * rad;
+      const fy = getTerrainHeight(fx, fz);
+      if (fy < 1.95) continue;
+      const fMesh = new THREE.Mesh(
+        flowerGeo,
+        new THREE.MeshStandardMaterial({
+          color: flowerColors[i % flowerColors.length],
+          emissive: flowerColors[i % flowerColors.length],
+          emissiveIntensity: 0.25,
+          roughness: 0.5
+        })
+      );
+      fMesh.position.set(fx, fy + 0.035, fz);
+      islandGroup.add(fMesh);
+    }
+
+    // Underwater Stylized Coral & Swaying Seagrass (opaque so refracted crisply through resin!)
+    const coralColors = ['#ff858d', '#ffad76', '#c68eff', '#5be8c8'];
+    const coralSpots = [
+      [1.72, -1.25], [2.05, 0.35], [-1.85, 1.55], [-2.05, -1.35],
+      [0.42, 2.02], [-0.95, 1.92], [1.65, 1.85], [-2.12, 0.22]
+    ];
+    const seagrassBlades = [];
+    const seagrassMat = enhanceWithCaustics(
+      new THREE.MeshStandardMaterial({ color: '#29b88d', roughness: 0.65, side: THREE.DoubleSide })
+    );
+
+    coralSpots.forEach(([cx, cz], idx) => {
+      const cy = getTerrainHeight(cx, cz);
+      if (cy > 0.75) return;
+
+      const cMat = enhanceWithCaustics(
+        new THREE.MeshStandardMaterial({
+          color: coralColors[idx % coralColors.length],
+          emissive: coralColors[idx % coralColors.length],
+          emissiveIntensity: 0.14,
+          roughness: 0.62
+        })
+      );
+
+      // Stylized branching coral cluster
+      const cluster = new THREE.Group();
+      cluster.position.set(cx, cy - 0.03, cz);
+      for (let b = 0; b < 4; b++) {
+        const bh = 0.22 + Math.random() * 0.24;
+        const br = 0.035 + Math.random() * 0.025;
+        const branch = new THREE.Mesh(new THREE.CapsuleGeometry(br, bh, 5, 8), cMat);
+        const ba = (b / 4) * Math.PI * 2 + idx;
+        branch.position.set(Math.cos(ba) * 0.08, bh * 0.5, Math.sin(ba) * 0.08);
+        branch.rotation.set((Math.random() - 0.5) * 0.5, 0, (Math.random() - 0.5) * 0.5);
+        cluster.add(branch);
+      }
+      islandGroup.add(cluster);
+
+      // Nearby swaying seagrass blades
+      for (let g = 0; g < 3; g++) {
+        const gh = 0.35 + Math.random() * 0.28;
+        const bladeGeo = new THREE.ConeGeometry(0.035, gh, 4);
+        bladeGeo.translate(0, gh * 0.5, 0);
+        const blade = new THREE.Mesh(bladeGeo, seagrassMat);
+        blade.position.set(cx + (Math.random() - 0.5) * 0.36, cy - 0.02, cz + (Math.random() - 0.5) * 0.36);
+        blade.rotation.y = Math.random() * Math.PI;
+        islandGroup.add(blade);
+        seagrassBlades.push({ mesh: blade, phase: Math.random() * Math.PI * 2, amp: 0.14 + Math.random() * 0.1 });
+      }
+    });
+
+    // =========================================================================
+    // 10. GLOWING MINIATURE FISH ON SMOOTH 3D SPLINE PATHS (Inside Resin!)
+    // =========================================================================
+    const fishList = [];
+
+    function createGlowingFish(primaryHex, accentHex, scale) {
+      const fish = new THREE.Group();
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: primaryHex,
+        emissive: primaryHex,
+        emissiveIntensity: 0.72,
+        roughness: 0.28,
+        metalness: 0.05
+      });
+
+      const finMat = new THREE.MeshStandardMaterial({
+        color: accentHex,
+        emissive: accentHex,
+        emissiveIntensity: 0.92,
+        roughness: 0.3,
+        side: THREE.DoubleSide
+      });
+
+      // Sleek tapered goldfish/koi silhouette facing +Z
+      const bodyGeo = new THREE.SphereGeometry(0.11 * scale, 12, 10);
+      bodyGeo.scale(0.62, 0.85, 1.75);
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      fish.add(body);
+
+      // Swaying tail fin pivot
+      const tailPivot = new THREE.Group();
+      tailPivot.position.set(0, 0, -0.17 * scale);
+      const tailGeo = new THREE.ConeGeometry(0.095 * scale, 0.18 * scale, 4);
+      tailGeo.rotateX(Math.PI / 2);
+      tailGeo.scale(0.25, 1.0, 1.0);
+      tailGeo.translate(0, 0, -0.07 * scale);
+      const tail = new THREE.Mesh(tailGeo, finMat);
+      tailPivot.add(tail);
+      fish.add(tailPivot);
+
+      // Dorsal fin
+      const dorsalGeo = new THREE.ConeGeometry(0.05 * scale, 0.10 * scale, 3);
+      dorsalGeo.scale(0.22, 1.0, 1.3);
+      const dorsal = new THREE.Mesh(dorsalGeo, finMat);
+      dorsal.position.set(0, 0.09 * scale, -0.01 * scale);
+      dorsal.rotation.x = -0.35;
+      fish.add(dorsal);
+
+      // Tiny dark eyes
+      const eyeMat = new THREE.MeshBasicMaterial({ color: '#11222b' });
+      const eyeGeo = new THREE.SphereGeometry(0.016 * scale, 6, 6);
+      for (const sx of [-1, 1]) {
+        const eye = new THREE.Mesh(eyeGeo, eyeMat);
+        eye.position.set(sx * 0.052 * scale, 0.025 * scale, 0.115 * scale);
+        fish.add(eye);
+      }
+
+      return { group: fish, tailPivot };
+    }
+
+    // Build smooth closed spline loops winding around the submerged island inside the resin block
+    function createFishSpline(radius, baseHeight, ampY, phaseOffset, clockwise) {
+      const pts = [];
+      const numPts = 12;
+      for (let i = 0; i < numPts; i++) {
+        const a = (clockwise ? -1 : 1) * (i / numPts) * Math.PI * 2 + phaseOffset;
+        // Gently follow a rounded-square contour so fish explore the glowing corners too!
+        const rMod = radius * (1.0 + 0.12 * Math.cos(4 * a) + 0.06 * Math.sin(3 * a + phaseOffset));
+        let x = THREE.MathUtils.clamp(Math.cos(a) * rMod, -2.42, 2.42);
+        let z = THREE.MathUtils.clamp(Math.sin(a) * rMod, -2.42, 2.42);
+        // Ensure fish always stay safely above terrain and below water top
+        const groundY = getTerrainHeight(x, z);
+        let y = baseHeight + Math.sin(a * 2 + phaseOffset) * ampY;
+        y = Math.max(y, groundY + 0.34);
+        y = Math.min(y, WATER_TOP_Y - 0.36);
+        pts.push(new THREE.Vector3(x, y, z));
+      }
+      return new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.5);
+    }
+
+    const fishConfigs = [
+      { primary: '#ff7b54', accent: '#ffd36b', scale: 1.08, r: 2.18, y: 0.48, amp: 0.26, off: 0.0, cw: false, speed: 0.052 },
+      { primary: '#ff9671', accent: '#fff0a6', scale: 0.85, r: 2.12, y: 0.36, amp: 0.22, off: 0.25, cw: false, speed: 0.052 },
+      { primary: '#ffd166', accent: '#fff6cc', scale: 1.0,  r: 2.28, y: -0.22, amp: 0.28, off: 1.8, cw: true,  speed: 0.046 },
+      { primary: '#ff6b9d', accent: '#ffc2d9', scale: 0.92, r: 2.02, y: 0.72, amp: 0.20, off: 3.1, cw: false, speed: 0.060 },
+      { primary: '#56f5e8', accent: '#d8fffc', scale: 0.88, r: 2.34, y: -0.45, amp: 0.25, off: 4.4, cw: true,  speed: 0.055 },
+      { primary: '#ff8e53', accent: '#ffe184', scale: 0.78, r: 2.08, y: 0.12, amp: 0.30, off: 2.4, cw: false, speed: 0.058 },
+      { primary: '#ffb5e8', accent: '#fff0fb', scale: 0.82, r: 2.24, y: -0.05, amp: 0.22, off: 5.2, cw: true,  speed: 0.049 },
+      { primary: '#70f8ba', accent: '#e0fff2', scale: 0.94, r: 1.96, y: 0.64, amp: 0.18, off: 0.9, cw: true,  speed: 0.054 },
+      { primary: '#ff756b', accent: '#ffd99e', scale: 0.76, r: 2.36, y: 0.24, amp: 0.24, off: 3.9, cw: false, speed: 0.062 }
+    ];
+
+    for (const cfg of fishConfigs) {
+      const spline = createFishSpline(cfg.r, cfg.y, cfg.amp, cfg.off, cfg.cw);
+      const { group, tailPivot } = createGlowingFish(cfg.primary, cfg.accent, cfg.scale);
+      islandGroup.add(group);
+      fishList.push({
+        group,
+        tailPivot,
+        spline,
+        u: Math.random(),
+        baseSpeed: cfg.speed,
+        boost: 0,
+        wigglePhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    // =========================================================================
+    // 11. RISING AIR BUBBLES (Instanced Inside Resin + Interactive Poke Burst)
+    // =========================================================================
+    const AMBIENT_BUBBLES = 70;
+    const BURST_BUBBLES = 36;
+    const TOTAL_BUBBLES = AMBIENT_BUBBLES + BURST_BUBBLES;
+
+    const bubbleGeo = new THREE.SphereGeometry(1, 10, 8);
+    // Opaque pearlescent-bright material so bubbles refract crisply inside MeshPhysicalMaterial transmission
+    const bubbleMat = new THREE.MeshPhysicalMaterial({
+      color: '#e8ffff',
+      emissive: '#82f7ee',
+      emissiveIntensity: 0.42,
+      roughness: 0.06,
+      metalness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04
+    });
+
+    const bubbleInstanced = new THREE.InstancedMesh(bubbleGeo, bubbleMat, TOTAL_BUBBLES);
+    islandGroup.add(bubbleInstanced);
+
+    const bubblesData = [];
+    const dummy = new THREE.Object3D();
+
+    function spawnAmbientBubble(b, randomY = false) {
+      // Pick spots around the underwater perimeter / coral
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 1.4 + Math.random() * 1.25;
+      b.baseX = THREE.MathUtils.clamp(Math.cos(ang) * rad, -2.55, 2.55);
+      b.baseZ = THREE.MathUtils.clamp(Math.sin(ang) * rad, -2.55, 2.55);
+      const floorY = Math.min(getTerrainHeight(b.baseX, b.baseZ) + 0.08, 0.95);
+      b.startY = floorY;
+      b.y = randomY ? THREE.MathUtils.lerp(floorY, WATER_TOP_Y - 0.18, Math.random()) : floorY;
+      b.speed = 0.24 + Math.random() * 0.34;
+      b.radius = 0.022 + Math.random() * 0.048;
+      b.wobbleAmp = 0.03 + Math.random() * 0.05;
+      b.wobbleFreq = 2.0 + Math.random() * 2.5;
+      b.phase = Math.random() * Math.PI * 2;
+      b.active = true;
+    }
+
+    for (let i = 0; i < AMBIENT_BUBBLES; i++) {
+      const b = { isBurst: false };
+      spawnAmbientBubble(b, true);
+      bubblesData.push(b);
+    }
+
+    for (let i = 0; i < BURST_BUBBLES; i++) {
+      bubblesData.push({
+        isBurst: true,
+        active: false,
+        baseX: 0,
+        baseZ: 0,
+        y: -10,
+        startY: -10,
+        speed: 0.7,
+        radius: 0.035,
+        wobbleAmp: 0.04,
+        wobbleFreq: 4.0,
+        phase: 0
+      });
+    }
+
+    let burstCursor = AMBIENT_BUBBLES;
+    function spawnPokeBubbles(localPt) {
+      const count = 10;
+      for (let i = 0; i < count; i++) {
+        const b = bubblesData[burstCursor];
+        burstCursor = AMBIENT_BUBBLES + ((burstCursor - AMBIENT_BUBBLES + 1) % BURST_BUBBLES);
+        b.active = true;
+        b.baseX = THREE.MathUtils.clamp(localPt.x + (Math.random() - 0.5) * 0.85, -2.55, 2.55);
+        b.baseZ = THREE.MathUtils.clamp(localPt.z + (Math.random() - 0.5) * 0.85, -2.55, 2.55);
+        const startY = Math.min(localPt.y - 0.25 - Math.random() * 0.65, WATER_TOP_Y - 0.45);
+        b.startY = Math.max(startY, -1.15);
+        b.y = b.startY;
+        b.speed = 0.55 + Math.random() * 0.55;
+        b.radius = 0.025 + Math.random() * 0.055;
+        b.wobbleAmp = 0.04 + Math.random() * 0.06;
+        b.wobbleFreq = 3.5 + Math.random() * 3.0;
+        b.phase = Math.random() * Math.PI * 2;
+      }
+    }
+
+    // =========================================================================
+    // 12. FLOATING FIREFLIES / ATMOSPHERIC PARTICLES
+    // =========================================================================
+    const FIREFLY_COUNT = 52;
+    const ffGeo = new THREE.BufferGeometry();
+    const ffPositions = new Float32Array(FIREFLY_COUNT * 3);
+    const ffBase = [];
+    const ffSizes = new Float32Array(FIREFLY_COUNT);
+    const ffPhases = new Float32Array(FIREFLY_COUNT);
+
+    for (let i = 0; i < FIREFLY_COUNT; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 1.2 + Math.random() * 4.4;
+      const bx = Math.cos(ang) * rad;
+      const by = 0.8 + Math.random() * 4.3;
+      const bz = Math.sin(ang) * rad;
+      ffBase.push({ x: bx, y: by, z: bz, speed: 0.35 + Math.random() * 0.55 });
+      ffPositions[i * 3] = bx;
+      ffPositions[i * 3 + 1] = by;
+      ffPositions[i * 3 + 2] = bz;
+      ffSizes[i] = 14 + Math.random() * 22;
+      ffPhases[i] = Math.random() * Math.PI * 2;
+    }
+
+    ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPositions, 3));
+    ffGeo.setAttribute('aSize', new THREE.BufferAttribute(ffSizes, 1));
+    ffGeo.setAttribute('aPhase', new THREE.BufferAttribute(ffPhases, 1));
+
+    const fireflyUniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: LIGHTING_PRESETS.day.fireflyOpacity },
+      uColor: { value: new THREE.Color('#fff1a8') },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) }
+    };
+
+    const fireflyMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: fireflyUniforms,
+      vertexShader: `
+        attribute float aSize;
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        varying float vTwinkle;
+        void main() {
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          vTwinkle = 0.45 + 0.55 * sin(uTime * 2.2 + aPhase);
+          gl_PointSize = aSize * uPixelRatio * (0.75 + 0.35 * vTwinkle) * (8.0 / -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying float vTwinkle;
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          float glow = smoothstep(0.5, 0.0, d);
+          glow = pow(glow, 2.0);
+          gl_FragColor = vec4(uColor, glow * vTwinkle * uOpacity);
+        }
+      `
+    });
+
+    const fireflies = new THREE.Points(ffGeo, fireflyMat);
+    scene.add(fireflies);
+
+    // =========================================================================
+    // 13. INTERACTIVE SURFACE RIPPLE RINGS (Visual Feedback on Poke)
+    // =========================================================================
+    const rippleRings = [];
+    const ringGeo = new THREE.RingGeometry(0.18, 0.25, 32);
+    ringGeo.rotateX(-Math.PI / 2);
+
+    function spawnSurfaceRing(localPt) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: '#e0fffc',
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(ringGeo, mat);
+      mesh.position.set(localPt.x, Math.min(localPt.y + 0.04, WATER_TOP_Y + 0.06), localPt.z);
+      dioramaRoot.add(mesh);
+      rippleRings.push({ mesh, age: 0 });
+    }
+
+    // =========================================================================
+    // 14. SOFT-BODY JELLY PHYSICS ENGINE (Global Wobble + Per-Vertex Ripples)
+    // =========================================================================
+    const jellyState = {
+      bounciness: 1.0,
+      // Global spring-damper states
+      squash: 0, squashVel: 0,
+      shearX: 0, shearVelX: 0,
+      shearZ: 0, shearVelZ: 0,
+      tiltX: 0, tiltVelX: 0,
+      tiltZ: 0, tiltVelZ: 0,
+      bobOffset: 0, bobVel: 0,
+      // Secondary palm spring
+      palmJiggle: 0, palmJiggleVel: 0
+    };
+
+    const activeRipples = [];
+
+    function pokeJelly(localPt, strengthScale = 1.0) {
+      const b = jellyState.bounciness;
+      const impulse = strengthScale * (0.65 + 0.55 * b);
+
+      // Add per-vertex ripple wave + local dent
+      activeRipples.push({
+        x: localPt.x,
+        y: localPt.y,
+        z: localPt.z,
+        age: 0,
+        strength: impulse
+      });
+      if (activeRipples.length > 6) activeRipples.shift();
+
+      // Impart whole-block gelatin squash, bob, shear & tilt!
+      jellyState.squashVel -= 2.35 * impulse;
+      jellyState.bobVel -= 1.15 * impulse;
+
+      const nx = THREE.MathUtils.clamp(localPt.x / (JELLY_W * 0.5), -1, 1);
+      const nz = THREE.MathUtils.clamp(localPt.z / (JELLY_D * 0.5), -1, 1);
+
+      jellyState.tiltVelZ -= nx * 1.15 * impulse;
+      jellyState.tiltVelX += nz * 1.15 * impulse;
+      jellyState.shearVelX -= nx * 1.35 * impulse;
+      jellyState.shearVelZ -= nz * 1.35 * impulse;
+      jellyState.palmJiggleVel += (Math.random() > 0.5 ? 1 : -1) * 2.2 * impulse;
+
+      // Visual feedback: surface ripple ring + burst of rising bubbles + startled fish dart
+      if (localPt.y > WATER_TOP_Y - 0.45) {
+        spawnSurfaceRing(localPt);
+      }
+      spawnPokeBubbles(localPt);
+
+      for (const f of fishList) {
+        const dist = f.group.position.distanceTo(localPt);
+        if (dist < 2.6) {
+          f.boost = Math.min(f.boost + 0.14 * (1 - dist / 2.8), 0.22);
+        }
+      }
+    }
+
+    // Raycasting for clicking/poking the jelly water
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+    let isPointerDown = false;
+    let hintFaded = false;
+
+    function getPointerNDC(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      isPointerDown = true;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      container.classList.add('grabbing');
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      container.classList.remove('grabbing');
+      if (!isPointerDown) return;
+      isPointerDown = false;
+
+      const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      // Only trigger poke if it was a clean click/tap rather than an orbit drag
+      if (moveDist < 7) {
+        getPointerNDC(e);
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObject(jellyMesh, false);
+        if (hits.length > 0) {
+          const localPt = jellyMesh.worldToLocal(hits[0].point.clone());
+          pokeJelly(localPt, 1.0);
+          if (!hintFaded) {
+            hintFaded = true;
+            setTimeout(() => {
+              const hint = document.getElementById('hintPill');
+              if (hint) hint.style.opacity = '0.45';
+            }, 1400);
+          }
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (isPointerDown) return;
+      getPointerNDC(e);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObject(jellyMesh, false);
+      container.classList.toggle('hover-jelly', hits.length > 0);
+    });
+
+    // =========================================================================
+    // 15. GLASSMORPHISM UI CONTROLS
+    // =========================================================================
+    let targetSunset = 0; // 0 = Day, 1 = Sunset
+    let currentSunset = 0;
+    let activeEnvMode = 'day';
+
+    const bouncinessSlider = document.getElementById('bouncinessSlider');
+    const bouncinessVal = document.getElementById('bouncinessVal');
+    const transparencySlider = document.getElementById('transparencySlider');
+    const transparencyVal = document.getElementById('transparencyVal');
+    const dayBtn = document.getElementById('dayBtn');
+    const sunsetBtn = document.getElementById('sunsetBtn');
+    const pokeBtn = document.getElementById('pokeBtn');
+
+    bouncinessSlider.addEventListener('input', () => {
+      const val = parseFloat(bouncinessSlider.value);
+      jellyState.bounciness = val;
+      bouncinessVal.textContent = `${val.toFixed(2)}×`;
+    });
+
+    transparencySlider.addEventListener('input', () => {
+      const val = parseFloat(transparencySlider.value);
+      jellyMat.transmission = val;
+      // Smoothly adjust optical clarity & subsurface attenuation distance with transparency
+      const norm = (val - 0.35) / (0.98 - 0.35);
+      jellyMat.attenuationDistance = THREE.MathUtils.lerp(1.25, 4.4, norm);
+      jellyMat.roughness = THREE.MathUtils.lerp(0.15, 0.045, norm);
+      transparencyVal.textContent = `${Math.round(val * 100)}%`;
+    });
+
+    function setLightingMode(mode) {
+      const isSunset = mode === 'sunset';
+      targetSunset = isSunset ? 1 : 0;
+      dayBtn.classList.toggle('active', !isSunset);
+      sunsetBtn.classList.toggle('active', isSunset);
+      document.body.classList.toggle('sunset', isSunset);
+      if (activeEnvMode !== mode) {
+        activeEnvMode = mode;
+        scene.environment = isSunset ? sunsetEnvMap : dayEnvMap;
+      }
+    }
+
+    dayBtn.addEventListener('click', () => setLightingMode('day'));
+    sunsetBtn.addEventListener('click', () => setLightingMode('sunset'));
+
+    pokeBtn.addEventListener('click', () => {
+      // Poke a playful spot near the lagoon edge of the jelly
+      const rx = (Math.random() - 0.35) * 2.8;
+      const rz = (Math.random() - 0.25) * 2.8;
+      pokeJelly(new THREE.Vector3(rx, WATER_TOP_Y, rz), 1.15);
+    });
+
+    // =========================================================================
+    // 16. ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const tmpPos = new THREE.Vector3();
+    const tmpLook = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpMat4 = new THREE.Matrix4();
+    const upVec = new THREE.Vector3(0, 1, 0);
+
+    function stepSpring(val, vel, stiffness, damping, dt) {
+      const acc = -stiffness * val - damping * vel;
+      vel += acc * dt;
+      val += vel * dt;
+      return [val, vel];
+    }
+
+    function updateLighting(dt) {
+      if (Math.abs(currentSunset - targetSunset) > 0.0005) {
+        currentSunset = THREE.MathUtils.lerp(currentSunset, targetSunset, Math.min(1, dt * 3.8));
+      } else {
+        currentSunset = targetSunset;
+      }
+      const t = currentSunset;
+      const D = LIGHTING_PRESETS.day;
+      const S = LIGHTING_PRESETS.sunset;
+
+      skyUniforms.uTop.value.copy(D.skyTop).lerp(S.skyTop, t);
+      skyUniforms.uMid.value.copy(D.skyMid).lerp(S.skyMid, t);
+      skyUniforms.uHorizon.value.copy(D.skyHorizon).lerp(S.skyHorizon, t);
+      skyUniforms.uBottom.value.copy(D.skyBottom).lerp(S.skyBottom, t);
+      skyUniforms.uSunColor.value.copy(D.sunDiscColor).lerp(S.sunDiscColor, t);
+      skyUniforms.uSunIntensity.value = THREE.MathUtils.lerp(D.sunDiscIntensity, S.sunDiscIntensity, t);
+
+      sunLight.position.copy(D.sunPos).lerp(S.sunPos, t);
+      skyUniforms.uSunDir.value.copy(sunLight.position).normalize();
+      sunLight.color.copy(D.sunColor).lerp(S.sunColor, t);
+      sunLight.intensity = THREE.MathUtils.lerp(D.sunIntensity, S.sunIntensity, t);
+
+      hemiLight.color.copy(D.hemiSky).lerp(S.hemiSky, t);
+      hemiLight.groundColor.copy(D.hemiGround).lerp(S.hemiGround, t);
+      hemiLight.intensity = THREE.MathUtils.lerp(D.hemiIntensity, S.hemiIntensity, t);
+
+      rimLight.color.copy(D.rimColor).lerp(S.rimColor, t);
+      rimLight.intensity = THREE.MathUtils.lerp(D.rimIntensity, S.rimIntensity, t);
+
+      underGlowLight.color.copy(D.underGlowColor).lerp(S.underGlowColor, t);
+      underGlowLight.intensity = THREE.MathUtils.lerp(D.underGlowIntensity, S.underGlowIntensity, t);
+
+      causticUniforms.uCausticColor.value.copy(D.causticColor).lerp(S.causticColor, t);
+      causticUniforms.uCausticIntensity.value = THREE.MathUtils.lerp(D.causticIntensity, S.causticIntensity, t);
+
+      beamUniforms.uOpacity.value = THREE.MathUtils.lerp(D.beamOpacity, S.beamOpacity, t);
+      lighthouseGlow.intensity = THREE.MathUtils.lerp(D.lighthouseLightIntensity, S.lighthouseLightIntensity, t);
+      fireflyUniforms.uOpacity.value = THREE.MathUtils.lerp(D.fireflyOpacity, S.fireflyOpacity, t);
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(D.exposure, S.exposure, t);
+    }
+
+    function updateJellyPhysics(time, dt) {
+      const b = jellyState.bounciness;
+      // Higher bounciness -> lively frequency & lower damping (always clamped for stability)
+      const stiffness = 36 + b * 22;
+      const damping = THREE.MathUtils.clamp(6.8 - b * 2.55, 1.45, 6.5);
+
+      // 2 substeps for buttery smooth unconditional spring stability
+      const subDt = dt * 0.5;
+      for (let s = 0; s < 2; s++) {
+        [jellyState.squash, jellyState.squashVel] = stepSpring(jellyState.squash, jellyState.squashVel, stiffness * 1.15, damping, subDt);
+        [jellyState.bobOffset, jellyState.bobVel] = stepSpring(jellyState.bobOffset, jellyState.bobVel, stiffness * 0.65, damping * 0.9, subDt);
+        [jellyState.shearX, jellyState.shearVelX] = stepSpring(jellyState.shearX, jellyState.shearVelX, stiffness * 0.85, damping * 0.95, subDt);
+        [jellyState.shearZ, jellyState.shearVelZ] = stepSpring(jellyState.shearZ, jellyState.shearVelZ, stiffness * 0.85, damping * 0.95, subDt);
+        [jellyState.tiltX, jellyState.tiltVelX] = stepSpring(jellyState.tiltX, jellyState.tiltVelX, stiffness * 0.72, damping, subDt);
+        [jellyState.tiltZ, jellyState.tiltVelZ] = stepSpring(jellyState.tiltZ, jellyState.tiltVelZ, stiffness * 0.72, damping, subDt);
+        [jellyState.palmJiggle, jellyState.palmJiggleVel] = stepSpring(jellyState.palmJiggle, jellyState.palmJiggleVel, 24, Math.max(1.2, damping * 0.7), subDt);
+      }
+
+      // Advance active poke ripples
+      const rippleDecay = THREE.MathUtils.clamp(2.45 - b * 0.72, 0.85, 2.4);
+      for (let i = activeRipples.length - 1; i >= 0; i--) {
+        activeRipples[i].age += dt;
+        if (activeRipples[i].age > 4.8) {
+          activeRipples.splice(i, 1);
+        }
+      }
+
+      // Ambient gentle floating bob & soft gelatin breathing
+      const ambBob = Math.sin(time * 1.25) * 0.14;
+      const ambSquash = Math.sin(time * 2.5 - 0.6) * 0.014 * (0.65 + 0.35 * b);
+      const ambShearX = Math.sin(time * 1.15) * 0.032 * (0.6 + 0.4 * b);
+      const ambShearZ = Math.cos(time * 0.95) * 0.028 * (0.6 + 0.4 * b);
+
+      dioramaRoot.position.y = ambBob + THREE.MathUtils.clamp(jellyState.bobOffset, -0.55, 0.55);
+      dioramaRoot.rotation.x = Math.sin(time * 0.85) * 0.018 + THREE.MathUtils.clamp(jellyState.tiltX * 0.22, -0.22, 0.22);
+      dioramaRoot.rotation.z = Math.cos(time * 0.78) * 0.018 + THREE.MathUtils.clamp(jellyState.tiltZ * 0.22, -0.22, 0.22);
+
+      // Total gelatin squash & shear
+      const totalSquash = THREE.MathUtils.clamp(jellyState.squash * 0.12 + ambSquash, -0.24, 0.26);
+      const sy = 1.0 + totalSquash;
+      const sxz = 1.0 / Math.sqrt(Math.max(0.55, sy)); // Volume-preserving Jell-O stretch!
+      const totalShearX = THREE.MathUtils.clamp(jellyState.shearX * 0.24 + ambShearX, -0.42, 0.42);
+      const totalShearZ = THREE.MathUtils.clamp(jellyState.shearZ * 0.24 + ambShearZ, -0.42, 0.42);
+
+      // Synchronize island group with gentler portion of the gelatin wobble so props move naturally
+      islandGroup.scale.set(
+        THREE.MathUtils.lerp(1, sxz, 0.48),
+        THREE.MathUtils.lerp(1, sy, 0.48),
+        THREE.MathUtils.lerp(1, sxz, 0.48)
+      );
+      islandGroup.position.x = totalShearX * 0.28;
+      islandGroup.position.z = totalShearZ * 0.28;
+
+      // Deform jelly block vertices in real time
+      const posAttr = jellyGeo.attributes.position;
+      const arr = posAttr.array;
+      const vCount = posAttr.count;
+      const nRipples = activeRipples.length;
+
+      for (let i = 0; i < vCount; i++) {
+        const i3 = i * 3;
+        const bx = jellyBasePos[i3];
+        const by = jellyBasePos[i3 + 1];
+        const bz = jellyBasePos[i3 + 2];
+
+        const nx = jellyBaseNorm[i3];
+        const ny = jellyBaseNorm[i3 + 1];
+        const nz = jellyBaseNorm[i3 + 2];
+
+        // Height factor from bottom (0) to top (1) — top wobbles more than base
+        const hNorm = (by - WATER_BOT_Y) / JELLY_H;
+        const shearFactor = hNorm * hNorm;
+
+        // Volume-preserving squash & stretch + gelatin shear
+        let x = bx * sxz + totalShearX * shearFactor;
+        let y = by * sy;
+        let z = bz * sxz + totalShearZ * shearFactor;
+
+        // Subtle organic surface wave across top jelly meniscus
+        if (ny > 0.35) {
+          const gentleWave =
+            Math.sin(bx * 1.15 + time * 1.9) * Math.cos(bz * 1.15 - time * 1.6) * 0.022 * ny;
+          y += gentleWave;
+        }
+
+        // Apply active click ripples (traveling spring-damped wave + local elastic dimple)
+        if (nRipples > 0) {
+          let dispNormal = 0;
+          for (let r = 0; r < nRipples; r++) {
+            const rip = activeRipples[r];
+            const dx = bx - rip.x;
+            const dy = by - rip.y;
+            const dz = bz - rip.z;
+            const dist = Math.hypot(dx, dy, dz);
+
+            const env = Math.exp(-rip.age * rippleDecay) * rip.strength;
+            // Traveling damped ripple ring
+            const wave =
+              Math.sin(dist * 3.6 - rip.age * 11.5) *
+              Math.exp(-dist * 0.42) *
+              0.16 *
+              env;
+            // Local spring-damped poke dent & rebound right where user clicked
+            const localDent =
+              -Math.cos(rip.age * 12.5) *
+              Math.exp(-(dist * dist) * 0.85) *
+              0.24 *
+              env;
+
+            dispNormal += wave + localDent;
+          }
+          x += nx * dispNormal;
+          y += ny * dispNormal;
+          z += nz * dispNormal;
+        }
+
+        arr[i3] = x;
+        arr[i3 + 1] = y;
+        arr[i3 + 2] = z;
+      }
+
+      posAttr.needsUpdate = true;
+      jellyGeo.computeVertexNormals();
+    }
+
+    function updateLivingDetails(time, dt) {
+      causticUniforms.uTime.value = time;
+      shadowDiscUniforms.uTime.value = time;
+      fireflyUniforms.uTime.value = time;
+
+      // Floating caustic glow disc subtly breathes opposite to island height
+      const glowScale = 1.0 - dioramaRoot.position.y * 0.08;
+      floatingGlowDisc.scale.set(glowScale, 1, glowScale);
+
+      // Rotate cozy lighthouse beam smoothly
+      beamRig.rotation.y = time * 0.72;
+
+      // Gently sway palm tree crowns with breeze + secondary jelly jiggle
+      for (const p of palmCrowns) {
+        const breeze = Math.sin(time * p.speed + p.phase) * 0.055;
+        const breezeZ = Math.cos(time * p.speed * 0.85 + p.phase) * 0.045;
+        p.crown.rotation.x = breeze + jellyState.palmJiggle * 0.09;
+        p.crown.rotation.z = breezeZ + jellyState.shearX * 0.14;
+      }
+
+      // Gently bob moored wooden rowboat
+      boatGroup.position.y = WATER_TOP_Y + 0.025 + Math.sin(time * 2.1) * 0.024 + jellyState.squash * 0.04;
+      boatGroup.rotation.z = Math.sin(time * 1.8 + 0.5) * 0.065 + jellyState.tiltZ * 0.12;
+      boatGroup.rotation.x = Math.cos(time * 1.5) * 0.045 + jellyState.tiltX * 0.12;
+
+      // Sway underwater seagrass
+      for (const s of seagrassBlades) {
+        s.mesh.rotation.z = Math.sin(time * 1.7 + s.phase) * s.amp;
+        s.mesh.rotation.x = Math.cos(time * 1.3 + s.phase) * s.amp * 0.7;
+      }
+
+      // Swim glowing fish along smooth 3D splines
+      for (const f of fishList) {
+        f.boost = Math.max(0, f.boost - dt * 0.16);
+        const speed = f.baseSpeed + f.boost;
+        f.u = (f.u + speed * dt) % 1.0;
+        const lookU = (f.u + 0.018) % 1.0;
+
+        f.spline.getPointAt(f.u, tmpPos);
+        f.spline.getPointAt(lookU, tmpLook);
+        f.group.position.copy(tmpPos);
+
+        tmpMat4.lookAt(tmpLook, tmpPos, upVec);
+        tmpQuat.setFromRotationMatrix(tmpMat4);
+        f.group.quaternion.slerp(tmpQuat, Math.min(1, dt * 8.0));
+
+        // Playful tail wiggle (faster when startled by a jelly poke!)
+        const wigFreq = 9.5 + f.boost * 45;
+        f.tailPivot.rotation.y = Math.sin(time * wigFreq + f.wigglePhase) * (0.42 + f.boost * 1.6);
+      }
+
+      // Update rising air bubbles
+      for (let i = 0; i < TOTAL_BUBBLES; i++) {
+        const b = bubblesData[i];
+        if (!b.active) {
+          dummy.position.set(0, -100, 0);
+          dummy.scale.setScalar(0.0001);
+          dummy.updateMatrix();
+          bubbleInstanced.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+
+        b.y += b.speed * dt;
+        const topLimit = WATER_TOP_Y - 0.16;
+        if (b.y > topLimit) {
+          if (b.isBurst) {
+            b.active = false;
+            dummy.scale.setScalar(0.0001);
+            dummy.updateMatrix();
+            bubbleInstanced.setMatrixAt(i, dummy.matrix);
+            continue;
+          } else {
+            spawnAmbientBubble(b, false);
+          }
+        }
+
+        const progress = THREE.MathUtils.clamp((b.y - b.startY) / Math.max(0.2, topLimit - b.startY), 0, 1);
+        const growFade = Math.sin(progress * Math.PI) * 0.35 + 0.65;
+        const scale = b.radius * growFade * (progress > 0.9 ? (1 - progress) * 10 : 1);
+
+        const wx = Math.sin(time * b.wobbleFreq + b.phase) * b.wobbleAmp;
+        const wz = Math.cos(time * b.wobbleFreq * 0.85 + b.phase) * b.wobbleAmp;
+
+        dummy.position.set(b.baseX + wx, b.y, b.baseZ + wz);
+        dummy.scale.set(scale, scale * 0.92, scale);
+        dummy.updateMatrix();
+        bubbleInstanced.setMatrixAt(i, dummy.matrix);
+      }
+      bubbleInstanced.instanceMatrix.needsUpdate = true;
+
+      // Update floating fireflies
+      const ffAttr = ffGeo.attributes.position;
+      for (let i = 0; i < FIREFLY_COUNT; i++) {
+        const base = ffBase[i];
+        const ph = ffPhases[i];
+        const x = base.x + Math.sin(time * base.speed + ph) * 0.42;
+        const y = base.y + Math.sin(time * base.speed * 0.8 + ph * 1.4) * 0.34;
+        const z = base.z + Math.cos(time * base.speed * 0.9 + ph) * 0.42;
+        ffAttr.setXYZ(i, x, y, z);
+      }
+      ffAttr.needsUpdate = true;
+
+      // Update poke surface ripple rings
+      for (let i = rippleRings.length - 1; i >= 0; i--) {
+        const rr = rippleRings[i];
+        rr.age += dt;
+        const t = rr.age / 0.85;
+        if (t >= 1) {
+          dioramaRoot.remove(rr.mesh);
+          rr.mesh.material.dispose();
+          rippleRings.splice(i, 1);
+        } else {
+          const s = 0.6 + t * 4.2;
+          rr.mesh.scale.set(s, 1, s);
+          rr.mesh.material.opacity = (1 - t) * (1 - t) * 0.65;
+        }
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      updateLighting(dt);
+      updateJellyPhysics(elapsed, dt);
+      updateLivingDetails(elapsed, dt);
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Gentle welcoming wobble on load so the jelly immediately feels alive
+    setTimeout(() => {
+      pokeJelly(new THREE.Vector3(1.1, WATER_TOP_Y, 1.0), 0.72);
+    }, 350);
+
+    animate();
+
+    // Responsive resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      const pr = Math.min(window.devicePixelRatio, 2);
+      renderer.setPixelRatio(pr);
+      fireflyUniforms.uPixelRatio.value = pr;
+    });
+  </script>
+</body>
+</html>

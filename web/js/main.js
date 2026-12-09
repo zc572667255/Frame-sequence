@@ -19,6 +19,7 @@ import { isImageFile, naturalSort, decodeFiles, decodeAnimated, importDialog, no
 import { asFrames } from "./nodes/data.js";
 import { exportPng } from "./nodes/exporters.js";
 import { installNumberEntry } from "./ui/numentry.js";
+import { isModelFile, MODEL_FILE_ACCEPT } from "./model3d/formats.js";
 
 const THEME = "gt.theme";
 
@@ -348,13 +349,16 @@ class App {
   // Dropped / picked files. Several images (or a folder) can become one animation;
   // a single animated GIF / WebP / APNG becomes an animation directly.
   async addFiles(files, at, opts = {}) {
+    const models = files.filter(isModelFile);
+    if (models.length === 1 && !opts.folder) { await this.importModel(files, at); return; }
+    if (models.length > 1 && !opts.folder) { this.toast("一次请选择一个 3D 模型，可以同时选择它的材质和贴图。", "warn"); return; }
     // packages first: a zip, or a JSON describing frames on a sheet
     const zip = files.find((f) => /\.zip$/i.test(f.name));
     if (zip) { this.importZip(zip, at).catch((err) => this.toast("导入失败：" + err.message, "error")); return; }
     const json = files.find((f) => /\.json$/i.test(f.name));
     if (json) { this.importJson(json, files.filter(isImageFile), at).catch((err) => this.toast("导入失败：" + err.message, "error")); return; }
     const images = naturalSort(files.filter(isImageFile));
-    if (!images.length) { this.toast("只支持图片文件（PNG / JPG / WebP / GIF）。", "warn"); return; }
+    if (!images.length) { this.toast("没有可导入的图片或 3D 模型。", "warn"); return; }
     if (images.length > 1 && opts.folder) { this.importSequence(images, at); return; }
     if (images.length > 1) {
       const m = openModal("导入 " + images.length + " 张图片", {
@@ -403,6 +407,7 @@ class App {
   importMenu(x, y, at) {
     const where = at || this.board.centerWorld();
     showMenu(x, y, [
+      { label: "从 3D 模型生成…", hint: "GLB / FBX / OBJ / STL", action: () => this.pickFiles(MODEL_FILE_ACCEPT, { multiple: true }).then((fs) => fs.length && this.importModel(fs, where)) },
       { label: "选择多张序列帧图片…", hint: "可多选", action: () => this.pickFiles("image/*", { multiple: true }).then((fs) => fs.length && this.importSequence(naturalSort(fs.filter(isImageFile)), where)) },
       { label: "选择文件夹…", hint: "整个文件夹", action: () => this.pickFiles("", { directory: true }).then((fs) => {
         const imgs = naturalSort(fs.filter(isImageFile));
@@ -414,6 +419,21 @@ class App {
         if (f) this.sheetToAnimation(await blobToCanvas(f), f.name.replace(/\.[^.]+$/, ""), where);
       }) },
     ]);
+  }
+
+  async importModel(files, at) {
+    const models = files.filter(isModelFile);
+    if (models.length !== 1) {
+      this.toast("请选择一个 GLB、glTF、FBX、OBJ 或 STL 模型。", "warn");
+      return;
+    }
+    const projectId = this.store.projectId;
+    try {
+      const { modelImportDialog } = await import("./model3d/dialog.js");
+      modelImportDialog(models[0], files, (frames, opt, signal) => this.saveAnimationFrames(frames, at, opt, projectId, signal));
+    } catch (err) {
+      this.toast("3D 模型导入失败：" + err.message, "error");
+    }
   }
 
   // a zip: a character package, an export with frame JSON, or just loose PNGs
@@ -458,6 +478,7 @@ class App {
 
   // decode -> ask -> upload -> animation card
   async importSequence(files, at, decoded) {
+    const projectId = this.store.projectId;
     const t = this.toast("正在读取图片…");
     let frames;
     try {
@@ -471,15 +492,28 @@ class App {
     const opt = await importDialog(frames);
     if (!opt) return;
     if (opt.reverse) frames = [...frames].reverse();
+    try {
+      await this.saveAnimationFrames(frames, at, opt, projectId);
+    } catch (err) {
+      this.toast("导入失败：" + err.message, "error");
+    }
+  }
+
+  async saveAnimationFrames(frames, at, opt, projectId, signal) {
     const norm = normalizeFrames(frames, opt.anchor);
     const progress = this.toast("正在保存帧…");
+    const checkProject = () => {
+      signal?.throwIfAborted();
+      if (!projectId || this.store.projectId !== projectId) throw new Error("项目已切换，请在当前项目重新导入。");
+    };
     try {
       const assets = [];
       for (let i = 0; i < norm.frames.length; i++) {
+        checkProject();
         progress.textContent = "正在保存帧 " + (i + 1) + " / " + norm.frames.length + "…";
-        assets.push(await putCanvasAsset(this.store.projectId, norm.frames[i].canvas));
+        assets.push(await putCanvasAsset(projectId, norm.frames[i].canvas));
       }
-      progress.remove();
+      checkProject();
       const s = this.imageCardSize(norm.w, norm.h);
       const size = { w: Math.max(240, s.w), h: s.h + 10 };
       const p = at || this.board.centerWorld();
@@ -491,9 +525,8 @@ class App {
         palette: [],
       }, { size, title: opt.name, select: true });
       this.toast("已导入 " + norm.frames.length + " 帧动画「" + opt.name + "」。可以直接接处理节点，或双击进像素编辑器。", "ok");
-    } catch (err) {
+    } finally {
       progress.remove();
-      this.toast("导入失败：" + err.message, "error");
     }
   }
 
@@ -750,7 +783,7 @@ class App {
     return [
       { label: "添加节点…", hint: "双击空白", action: () => this.showAddMenu(cx, cy, { onPick: (t) => this.addCard(t, at.x, at.y) }) },
       { label: "添加图片…", action: () => this.pickFile("image/*").then((f) => f && this.addFiles([f], at)) },
-      { label: "导入序列帧…", hint: "多图 / 文件夹 / 动图", action: () => this.importMenu(cx, cy, at) },
+      { label: "导入序列帧…", hint: "多图 / 动图 / 3D", action: () => this.importMenu(cx, cy, at) },
       { label: "添加便签", action: () => this.addCard("note", at.x, at.y) },
       { label: "添加分组框", action: () => this.addCard("group", at.x, at.y) },
       "-",
@@ -905,7 +938,7 @@ class App {
     const pal = document.getElementById("palette");
     pal.append(el("button", { class: "pal-item accent", title: "添加图片（也可以直接拖文件到画布）", onclick: () => this.addImageFromPicker() },
       el("span", { class: "pal-ico" }, "＋"), el("span", { class: "pal-label" }, "图片")));
-    pal.append(el("button", { class: "pal-item accent", title: "导入序列帧：多张图片、整个文件夹，或 GIF / WebP / APNG 动图，合成一个动画", onclick: (e) => {
+    pal.append(el("button", { class: "pal-item accent", title: "导入序列帧：图片、动图或 3D 模型", onclick: (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       this.importMenu(r.right + 6, r.top);
     } }, el("span", { class: "pal-ico" }, "⇶"), el("span", { class: "pal-label" }, "序列帧")));

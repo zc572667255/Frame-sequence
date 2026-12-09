@@ -657,3 +657,39 @@ details.f-section[open] > summary::before { content: "▾ "; }
 .sheet-preview { display: block; image-rendering: pixelated; max-width: 100%; }
 .modal .f-pair { flex-wrap: wrap; }
 .modal .f-pair > .f-field { min-width: 120px; }
+
+/* 3D model import */
+.model3d-modal .modal { width: min(810px, calc(100vw - 32px)); }
+.model3d-modal [hidden] { display: none; }
+.model3d-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px;
+}
+.model3d-stage { height: 340px; margin-bottom: 8px; border: 1px solid var(--line); }
+.model3d-stage canvas { display: block; max-width: 100%; max-height: 318px; object-fit: contain; }
+.model3d-controls {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+}
+.model3d-controls input { width: 100%; min-width: 0; accent-color: var(--accent); }
+.model3d-readout { color: var(--text-dim); font-size: 11px; min-width: 47px; text-align: right; }
+.model3d-settings { border: 0; padding: 0; margin: 0; min-width: 0; }
+.model3d-settings .f-pair > .f-field { min-width: 82px; }
+.model3d-source {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 9px;
+  font-size: 12px; color: var(--text-dim);
+}
+.model3d-direction-label { margin-bottom: 4px; }
+.model3d-directions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-bottom: 10px; }
+.model3d-directions .btn { padding: 0 3px; white-space: nowrap; }
+.model3d-directions .btn[aria-pressed="true"] {
+  background: var(--accent); border-color: var(--accent); color: white;
+}
+.model3d-modal .btn:disabled { opacity: 0.52; cursor: default; }
+.model3d-meshes { font-size: 12px; color: var(--text-dim); margin-top: 6px; max-height: 112px; overflow: auto; }
+.model3d-meshes summary { cursor: pointer; }
+.model3d-status, .model3d-error { margin: 10px 0 0; min-height: 16px; }
+.model3d-error { color: var(--danger); overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .model3d-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .model3d-stage { height: 220px; }
+  .model3d-stage canvas { max-height: 198px; }
+}
