@@ -1,10 +1,41 @@
-// Native Windows dialogs (folder picker, open-project picker) and "show in Explorer".
-// The browser can't hand us real file paths, so the server pops the system dialog
-// itself through PowerShell + WinForms and returns what the user chose.
-import { spawn } from "node:child_process";
+// Native dialogs and file reveal. The browser cannot return absolute local paths.
+import { execFile, spawn } from "node:child_process";
+import { stat } from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
 import { httpError } from "./projects.js";
 
 const isWin = process.platform === "win32";
+const isMac = process.platform === "darwin";
+const runFile = promisify(execFile);
+
+async function pickOnMac(kind, title, start) {
+  const dir = typeof start === "string" && start ? path.resolve(start) : "";
+  const initial = dir && (await stat(dir).catch(() => null))?.isDirectory() ? dir : "";
+  // Pass dialog labels and paths as arguments so quotes and spaces stay literal.
+  const script = `on run {kind, dialogTitle, startPath}
+    set startFolder to path to home folder
+    if startPath is not "" then
+      try
+        set startFolder to (POSIX file startPath) as alias
+      end try
+    end if
+    activate
+    try
+      if kind is "folder" then
+        set chosen to choose folder with prompt dialogTitle default location startFolder
+      else
+        set chosen to choose file with prompt dialogTitle of type {"gtproj"} default location startFolder
+      end if
+      return POSIX path of chosen
+    on error number -128
+      return ""
+    end try
+  end run`;
+  const { stdout } = await runFile("/usr/bin/osascript", ["-e", script, "--", kind, title, initial]);
+  const selected = stdout.replace(/\n$/, "");
+  return selected ? path.resolve(selected) : null;
+}
 
 // single-quoted PowerShell literal
 const psStr = (s) => "'" + String(s || "").replace(/'/g, "''") + "'";
@@ -31,7 +62,8 @@ function runPowerShell(script) {
 }
 
 export async function pickFolder(title, start) {
-  if (!isWin) throw httpError(501, "系统文件夹对话框目前只支持 Windows，请直接输入路径");
+  if (isMac) return pickOnMac("folder", String(title || "选择文件夹"), start);
+  if (!isWin) throw httpError(501, "当前系统不支持文件夹选择窗口，请直接输入路径");
   const path = await runPowerShell(
     "$d = New-Object System.Windows.Forms.FolderBrowserDialog\n"
     + "$d.Description = " + psStr(title || "选择文件夹") + "\n"
@@ -43,7 +75,8 @@ export async function pickFolder(title, start) {
 }
 
 export async function pickProjectFile(start) {
-  if (!isWin) throw httpError(501, "系统文件对话框目前只支持 Windows，请直接输入路径");
+  if (isMac) return pickOnMac("project", "打开光台项目", start);
+  if (!isWin) throw httpError(501, "当前系统不支持文件选择窗口，请直接输入路径");
   const path = await runPowerShell(
     "$d = New-Object System.Windows.Forms.OpenFileDialog\n"
     + "$d.Title = '打开光台项目'\n"
@@ -54,7 +87,8 @@ export async function pickProjectFile(start) {
   return path || null;
 }
 
-export function reveal(file) {
+export async function reveal(file) {
+  if (isMac) return runFile("/usr/bin/open", ["-R", file]);
   if (isWin) spawn("explorer.exe", ["/select,", file], { detached: true, stdio: "ignore" }).unref();
-  else spawn(process.platform === "darwin" ? "open" : "xdg-open", [file], { detached: true, stdio: "ignore" }).unref();
+  else spawn("xdg-open", [file], { detached: true, stdio: "ignore" }).unref();
 }

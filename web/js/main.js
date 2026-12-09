@@ -148,11 +148,11 @@ class App {
     try {
       p = (await api.pickProjectFile(this.settings.lastParent)).path;
     } catch (err) {
-      p = prompt(err.message + "\n\n项目文件夹或 .gtproj 文件的完整路径：", "");
+      p = prompt(err.message + "\n\n项目文件夹或 .gtproj 文件的完整路径：", "")?.trim();
     }
     if (!p) return;
     try {
-      const r = await api.openProject(p.trim());
+      const r = await api.openProject(p);
       await this.openProject(r.id);
       this.toast("已打开 " + r.path, "ok");
     } catch (err) { this.toast(err.message, "error"); }
@@ -257,7 +257,7 @@ class App {
       { label: "重命名当前项目…", action: () => this.renameProject() },
       { label: "历史版本…", action: () => this.backupsDialog() },
       { label: "清理未使用素材…", action: () => err(this.cleanAssets()) },
-      { label: "在资源管理器中显示", action: () => this.revealCurrent() },
+      { label: "显示项目文件位置", action: () => this.revealCurrent() },
       { label: "从最近列表移除", hint: "文件保留", action: () => err(this.forgetProject(cur)) },
       { label: "删除项目…", danger: true, action: () => this.trashProject() },
       "-",
@@ -396,10 +396,16 @@ class App {
   // multiple: several files; directory: a whole folder (all files inside)
   pickFiles(accept, opts = {}) {
     return new Promise((resolve) => {
-      const input = el("input", { type: "file", accept, multiple: !!opts.multiple });
+      const input = el("input", { type: "file", accept, multiple: !!opts.multiple, hidden: true });
       if (opts.directory) input.webkitdirectory = true;
-      input.addEventListener("change", () => resolve([...(input.files || [])]));
-      input.addEventListener("cancel", () => resolve([]));
+      const finish = (files) => {
+        input.remove();
+        resolve(files);
+      };
+      input.addEventListener("change", () => finish([...input.files]), { once: true });
+      input.addEventListener("cancel", () => finish([]), { once: true });
+      // Safari can open a picker for a detached input but discard the selection.
+      document.body.append(input);
       input.click();
     });
   }

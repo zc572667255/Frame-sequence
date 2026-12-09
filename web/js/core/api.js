@@ -20,7 +20,7 @@ async function request(method, url, body, opts = {}) {
   try {
     res = await fetch(url, init);
   } catch {
-    throw new Error("连不上本地服务，请确认 start.bat 的窗口还开着");
+    throw new Error("连不上本地服务，请重新启动工作室，再刷新页面");
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error((data && data.error) || "请求失败（" + res.status + "）");
