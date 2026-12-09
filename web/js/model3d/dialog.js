@@ -1,6 +1,7 @@
 import { Box3, Vector3 } from "three";
 import { clampNum, createCanvas, el, nextPaint } from "../core/util.js";
 import { openModal } from "../ui/modal.js";
+import { modelExtension } from "./formats.js";
 import { disposeModel, loadModel } from "./load.js";
 import { DIRECTIONS, ModelStudio, frameCount } from "./studio.js";
 
@@ -305,6 +306,9 @@ export function modelImportDialog(file, files, save) {
     if (result.missing.length) {
       const names = result.missing.slice(0, 5).join("、");
       settings.prepend(el("p", { class: "f-hint" }, "未找到配套素材 " + names + (result.missing.length > 5 ? " 等" : "") + "。可取消后和模型一起导入。"));
+    } else if (modelExtension(file.name) === ".fbx" && studio.meshes.length &&
+      !studio.meshes.some((mesh) => [mesh.material].flat().some((material) => material?.map?.image))) {
+      settings.prepend(el("p", { class: "f-hint" }, "未读到颜色贴图。预览使用模型自带的颜色。"));
     }
     if (studio.meshes.length > 1) {
       meshes.hidden = false;
